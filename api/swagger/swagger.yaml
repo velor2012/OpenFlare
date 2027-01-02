@@ -110,6 +110,18 @@ definitions:
       total:
         type: integer
     type: object
+  apps_admin_inbox.CleanupInboxRequest:
+    properties:
+      older_than_days:
+        type: integer
+    required:
+    - older_than_days
+    type: object
+  apps_admin_inbox.CleanupInboxResponse:
+    properties:
+      deleted:
+        type: integer
+    type: object
   apps_admin_inbox.ListResult:
     properties:
       max_message_id:
@@ -15678,6 +15690,47 @@ paths:
       summary: 获取数据库所有表名
       tags:
       - admin
+  /api/v1/admin/inbox/cleanup:
+    post:
+      consumes:
+      - application/json
+      description: 永久删除所有管理员名下早于指定天数的站内信及阅读记录，传入 0 表示删除截至目前的全部消息
+      parameters:
+      - description: 清理参数
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/apps_admin_inbox.CleanupInboxRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除数量
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+            - properties:
+                data:
+                  $ref: '#/definitions/apps_admin_inbox.CleanupInboxResponse'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "500":
+          description: 内部错误
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+      security:
+      - SessionCookie: []
+      summary: 删除指定天数前的站内信
+      tags:
+      - admin-inbox
   /api/v1/admin/inbox/messages:
     get:
       description: 按未读状态、优先级和来源筛选当前管理员可见的站内信，返回最大消息 ID 作为批量已读上界

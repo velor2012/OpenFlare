@@ -50,3 +50,11 @@ export interface MarkInboxReadBatchRequest {
 export interface MarkInboxReadBatchResponse {
   updated: number;
 }
+
+export interface CleanupInboxRequest {
+  older_than_days: number;
+}
+
+export interface CleanupInboxResponse {
+  deleted: number;
+}

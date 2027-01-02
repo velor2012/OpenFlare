@@ -202,6 +202,7 @@ func registerAdminInboxRoutes(adminRouter *gin.RouterGroup) {
 		inbox.GET("/messages/:id", admin_inbox.GetMessage)
 		inbox.PUT("/messages/:id/read-state", admin_inbox.SetReadState)
 		inbox.POST("/read-all", admin_inbox.MarkReadAll)
+		inbox.POST("/cleanup", admin_inbox.CleanupMessages)
 	}
 }
 

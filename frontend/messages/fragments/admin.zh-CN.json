@@ -914,6 +914,23 @@
         "task_execution": "任务执行",
         "node_observability": "节点观察",
         "service_availability": "服务可用性"
+      },
+      "cleanupAction": "删除",
+      "cleanupDialog": {
+        "title": "删除历史站内信",
+        "description": "永久删除所有管理员名下指定天数前的站内信及阅读记录，操作不可恢复。",
+        "daysLabel": "删除早于以下天数的消息",
+        "daysUnit": "天",
+        "presetAll": "全部 (0 天)",
+        "presetDays": "{days} 天前",
+        "previewAll": "将永久删除截至目前的全部站内信。",
+        "previewDays": "将永久删除 {days} 天前（早于 {cutoff}）的所有站内信。",
+        "invalidDays": "请输入 0 至 {max} 之间的整数。",
+        "cancel": "取消",
+        "confirm": "确认删除",
+        "deleting": "正在删除…",
+        "success": "已永久删除 {count} 封站内信",
+        "failed": "删除站内信失败"
       }
     },
     "push": {

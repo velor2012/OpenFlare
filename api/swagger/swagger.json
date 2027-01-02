@@ -1274,6 +1274,75 @@
                 }
             }
         },
+        "/api/v1/admin/inbox/cleanup": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "description": "永久删除所有管理员名下早于指定天数的站内信及阅读记录，传入 0 表示删除截至目前的全部消息",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-inbox"
+                ],
+                "summary": "删除指定天数前的站内信",
+                "parameters": [
+                    {
+                        "description": "清理参数",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apps_admin_inbox.CleanupInboxRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除数量",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/apps_admin_inbox.CleanupInboxResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "500": {
+                        "description": "内部错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/inbox/messages": {
             "get": {
                 "security": [
@@ -38081,6 +38150,25 @@
                     }
                 },
                 "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "apps_admin_inbox.CleanupInboxRequest": {
+            "type": "object",
+            "required": [
+                "older_than_days"
+            ],
+            "properties": {
+                "older_than_days": {
+                    "type": "integer"
+                }
+            }
+        },
+        "apps_admin_inbox.CleanupInboxResponse": {
+            "type": "object",
+            "properties": {
+                "deleted": {
                     "type": "integer"
                 }
             }

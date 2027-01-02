@@ -3,6 +3,7 @@
 
 import { BaseService } from '@/lib/services/core';
 import type {
+  CleanupInboxResponse,
   InboxMessage,
   InboxSummary,
   ListInboxMessagesParams,
@@ -60,5 +61,16 @@ export class InboxService extends BaseService {
       '/read-all',
       payload as unknown as Record<string, unknown>,
     );
+  }
+
+  /**
+   * 永久删除所有管理员名下早于指定天数的站内信（0 表示全部）
+   */
+  static async cleanupMessages(
+    olderThanDays: number,
+  ): Promise<CleanupInboxResponse> {
+    return this.post<CleanupInboxResponse>('/cleanup', {
+      older_than_days: olderThanDays,
+    });
   }
 }

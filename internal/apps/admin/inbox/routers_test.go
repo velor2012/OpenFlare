@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Rain-kl/OpenFlare/internal/apps/oauth"
 	"github.com/Rain-kl/OpenFlare/internal/controlplane/identity"
@@ -37,6 +38,7 @@ func newTestRouter(user *identity.User) *gin.Engine {
 	g.GET("/messages/:id", GetMessage)
 	g.PUT("/messages/:id/read-state", SetReadState)
 	g.POST("/read-all", MarkReadAll)
+	g.POST("/cleanup", CleanupMessages)
 	return r
 }
 
@@ -169,4 +171,50 @@ func TestAdminInboxHandlers(t *testing.T) {
 	w = httptest.NewRecorder()
 	routerAnon.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/inbox/summary", nil))
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+
+	// Cleanup validation rejects missing, negative, and out-of-range days.
+	for _, body := range []string{`{}`, `{"older_than_days":-1}`, `{"older_than_days":3651}`} {
+		w = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/inbox/cleanup", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		routerA.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusBadRequest, w.Code, "body=%s", body)
+	}
+
+	// Age p0 back 10 days; cleanup older_than_days=7 removes only p0 and its recipients.
+	tenDaysAgo := time.Now().UTC().Add(-10 * 24 * time.Hour)
+	require.NoError(t, conn.Table("w_inbox_messages").Where("id = ?", p0.MessageID).Update("created_at", tenDaysAgo).Error)
+
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/inbox/cleanup", bytes.NewBufferString(`{"older_than_days":7}`))
+	req.Header.Set("Content-Type", "application/json")
+	routerA.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	var cleanupResp struct {
+		Data CleanupInboxResponse `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &cleanupResp))
+	assert.Equal(t, int64(1), cleanupResp.Data.Deleted)
+
+	// One recent message remains across both admins.
+	w = httptest.NewRecorder()
+	routerA.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/inbox/messages", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listResp))
+	assert.Equal(t, int64(1), listResp.Data.Total)
+
+	// Cleanup with older_than_days=0 deletes all remaining messages up to now.
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/inbox/cleanup", bytes.NewBufferString(`{"older_than_days":0}`))
+	req.Header.Set("Content-Type", "application/json")
+	routerA.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &cleanupResp))
+	assert.Equal(t, int64(1), cleanupResp.Data.Deleted)
+
+	var remainingMsgs, remainingRecipients int64
+	require.NoError(t, conn.Table("w_inbox_messages").Count(&remainingMsgs).Error)
+	require.NoError(t, conn.Table("w_inbox_recipients").Count(&remainingRecipients).Error)
+	assert.Zero(t, remainingMsgs)
+	assert.Zero(t, remainingRecipients)
 }

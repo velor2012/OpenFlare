@@ -6,9 +6,12 @@ package inbox
 
 import (
 	"context"
+	"time"
 
 	cpinbox "github.com/Rain-kl/OpenFlare/internal/controlplane/inbox"
 )
+
+const maxCleanupDays = 3650
 
 // Summary re-exports the controlplane inbox summary projection for API docs.
 type Summary = cpinbox.Summary
@@ -45,6 +48,17 @@ type MarkReadAllResponse struct {
 	Updated int64 `json:"updated"`
 }
 
+// CleanupInboxRequest binds the age threshold in days for manual inbox deletion.
+// OlderThanDays=0 deletes all messages created before the request timestamp.
+type CleanupInboxRequest struct {
+	OlderThanDays *int `json:"older_than_days" binding:"required"`
+}
+
+// CleanupInboxResponse reports how many inbox messages were permanently deleted.
+type CleanupInboxResponse struct {
+	Deleted int64 `json:"deleted"`
+}
+
 func getSummary(ctx context.Context, userID uint64) (cpinbox.Summary, error) {
 	return cpinbox.GetSummary(ctx, userID)
 }
@@ -77,4 +91,16 @@ func markReadAll(ctx context.Context, userID uint64, req MarkReadAllRequest) (Ma
 		return MarkReadAllResponse{}, err
 	}
 	return MarkReadAllResponse{Updated: updated}, nil
+}
+
+func cleanupMessages(ctx context.Context, olderThanDays int) (CleanupInboxResponse, error) {
+	cutoff := time.Now().UTC()
+	if olderThanDays > 0 {
+		cutoff = cutoff.Add(-time.Duration(olderThanDays) * 24 * time.Hour)
+	}
+	deleted, err := cpinbox.CleanupExpired(ctx, cutoff, 0)
+	if err != nil {
+		return CleanupInboxResponse{}, err
+	}
+	return CleanupInboxResponse{Deleted: deleted}, nil
 }

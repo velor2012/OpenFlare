@@ -178,3 +178,36 @@ func MarkReadAll(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, response.OK(resp))
 }
+
+// CleanupMessages 删除指定天数前的站内信
+// @Summary 删除指定天数前的站内信
+// @Description 永久删除所有管理员名下早于指定天数的站内信及阅读记录，传入 0 表示删除截至目前的全部消息
+// @Tags admin-inbox
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param request body inbox.CleanupInboxRequest true "清理参数"
+// @Success 200 {object} response.Any{data=inbox.CleanupInboxResponse} "删除数量"
+// @Failure 400 {object} response.Any "参数错误"
+// @Failure 401 {object} response.Any "未登录"
+// @Failure 500 {object} response.Any "内部错误"
+// @Router /api/v1/admin/inbox/cleanup [post]
+func CleanupMessages(c *gin.Context) {
+	if _, ok := currentAdminID(c); !ok {
+		return
+	}
+	var req CleanupInboxRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	if req.OlderThanDays == nil || *req.OlderThanDays < 0 || *req.OlderThanDays > maxCleanupDays {
+		response.AbortBadRequest(c, errInvalidInboxQuery)
+		return
+	}
+	resp, err := cleanupMessages(c.Request.Context(), *req.OlderThanDays)
+	if err != nil {
+		abortInboxError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response.OK(resp))
+}

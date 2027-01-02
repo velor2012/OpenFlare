@@ -154,6 +154,7 @@ describe('InboxWorkspace', () => {
       expect(screen.getByTestId('inbox-empty-state')).toBeInTheDocument(),
     );
     expect(screen.getByTestId('inbox-batch-read-button')).toBeDisabled();
+    expect(screen.getByTestId('inbox-cleanup-button')).toBeDisabled();
   });
 
   it('passes selected priority filter and upper bound on filtered batch read', async () => {
@@ -191,5 +192,55 @@ describe('InboxWorkspace', () => {
         max_message_id: 10,
       }),
     );
+  });
+
+  it('validates cleanup days, supports presets, and calls cleanupMessages', async () => {
+    vi.spyOn(InboxService, 'getSummary').mockResolvedValue({
+      unread_count: 1,
+      latest_message_id: 10,
+    });
+    vi.spyOn(InboxService, 'listMessages').mockResolvedValue({
+      total: 2,
+      results: [p1Message, p3NoLink],
+      max_message_id: 10,
+      sources: ['node_observability'],
+    });
+    const cleanupSpy = vi
+      .spyOn(InboxService, 'cleanupMessages')
+      .mockResolvedValue({ deleted: 2 });
+
+    renderWorkspace();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('inbox-cleanup-button')).toBeEnabled(),
+    );
+    // Delete button appears before forwarding settings link.
+    const cleanupBtn = screen.getByTestId('inbox-cleanup-button');
+    const forwardingLink = cleanupBtn.nextElementSibling;
+    expect(forwardingLink?.getAttribute('href')).toBe(
+      '/admin/push?tab=inbox-forwarding',
+    );
+
+    fireEvent.click(cleanupBtn);
+    const dialog = await screen.findByTestId('inbox-cleanup-dialog');
+    const input = screen.getByTestId(
+      'inbox-cleanup-days-input',
+    ) as HTMLInputElement;
+    expect(input.value).toBe('30');
+
+    // Invalid input shows inline error and blocks request.
+    fireEvent.change(input, { target: { value: '-5' } });
+    fireEvent.click(screen.getByTestId('inbox-cleanup-confirm-button'));
+    expect(screen.getByTestId('inbox-cleanup-error')).toBeInTheDocument();
+    expect(cleanupSpy).not.toHaveBeenCalled();
+
+    // Selecting "0 days (all)" preset clears error and updates preview.
+    fireEvent.click(screen.getByTestId('inbox-cleanup-preset-0'));
+    expect(input.value).toBe('0');
+    expect(screen.queryByTestId('inbox-cleanup-error')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('inbox-cleanup-confirm-button'));
+    await waitFor(() => expect(cleanupSpy).toHaveBeenCalledWith(0));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
   });
 });

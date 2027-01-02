@@ -24,6 +24,7 @@ import {
   ChevronRight,
   Inbox,
   Settings2,
+  Trash2,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -55,6 +56,7 @@ import {
 import { InboxService, type InboxPriority } from '@/lib/services/inbox';
 import { cn, formatDateTime, getErrorMessage } from '@/lib/utils';
 
+import { InboxCleanupDialog } from './inbox-cleanup-dialog';
 import { InboxDetailPanel } from './inbox-detail-panel';
 
 const PAGE_SIZE = 20;
@@ -80,6 +82,7 @@ export function InboxWorkspace() {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(initialId);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(initialId !== null);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
   const savedScrollTopRef = useRef(0);
@@ -225,6 +228,18 @@ export function InboxWorkspace() {
         }
         actions={
           <>
+            <Button
+              type='button'
+              variant='dashed'
+              size='sm'
+              data-testid='inbox-cleanup-button'
+              disabled={isInboxTrulyEmpty}
+              onClick={() => setCleanupOpen(true)}
+              className='gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive'
+            >
+              <Trash2 className='size-4' aria-hidden='true' />
+              <span>{t('cleanupAction')}</span>
+            </Button>
             <Button asChild variant='ghost' size='sm' className='gap-1.5'>
               <Link href='/admin/push?tab=inbox-forwarding'>
                 <Settings2 className='size-4' aria-hidden='true' />
@@ -504,6 +519,27 @@ export function InboxWorkspace() {
           <InboxDetailPanel messageId={selectedId} onBack={handleBack} />
         </section>
       </div>
+      <InboxCleanupDialog
+        open={cleanupOpen}
+        onOpenChange={setCleanupOpen}
+        onCleaned={(deleted, olderThanDays) => {
+          if (deleted > 0) {
+            const selectedRow = rows.find((r) => r.id === selectedId);
+            const cutoffMs = Date.now() - olderThanDays * 86_400_000;
+            if (
+              olderThanDays === 0 ||
+              !selectedRow ||
+              Date.parse(selectedRow.created_at) < cutoffMs
+            ) {
+              handleBack();
+            }
+            setPage(1);
+          }
+          queryClient.invalidateQueries({ queryKey: INBOX_SUMMARY_QUERY_KEY });
+          queryClient.invalidateQueries({ queryKey: INBOX_MESSAGES_QUERY_KEY });
+          queryClient.invalidateQueries({ queryKey: INBOX_DETAIL_QUERY_KEY });
+        }}
+      />
     </PageContainer>
   );
 }
