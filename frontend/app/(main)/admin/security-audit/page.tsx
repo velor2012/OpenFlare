@@ -4,9 +4,9 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { Eye, FileSearch, ScrollText } from 'lucide-react';
+import { Eye, FileSearch, ScrollText, Trash2 } from 'lucide-react';
 import {
   DataTableFrame,
   EmptyStateWithBorder,
@@ -45,6 +45,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import services from '@/lib/services';
 import type {
   AutomationAuditEntry,
@@ -52,12 +57,14 @@ import type {
 } from '@/lib/services/automation';
 import { normalizeLocale } from '@/i18n/config';
 import { formatDateTime } from '@/lib/utils';
+import { AuditCleanupDialog } from './components/audit-cleanup-dialog';
 
 const pageSize = 20;
 
 export default function SecurityAuditPage() {
   const t = useTranslations('automation.audit');
   const title = useTranslations('layout.nav');
+  const queryClient = useQueryClient();
   const locale = normalizeLocale(useLocale());
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const filterId = useId();
@@ -68,6 +75,7 @@ export default function SecurityAuditPage() {
   const [page, setPage] = useState(1);
   const [invalidRange, setInvalidRange] = useState(false);
   const [selected, setSelected] = useState<AutomationAuditEntry | null>(null);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
   const query = useQuery({
     queryKey: ['admin', 'automation', 'audit', filters, page],
     queryFn: ({ signal }) =>
@@ -124,14 +132,34 @@ export default function SecurityAuditPage() {
         title={title('securityAudit')}
         description={t('description')}
         actions={
-          <Button
-            variant='outline'
-            size='sm'
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            {t('refresh')}
-          </Button>
+          <div className='flex items-center gap-2'>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='icon-sm'
+                  data-testid='security-audit-cleanup-button'
+                  aria-label={t('cleanupAction')}
+                  onClick={() => setCleanupOpen(true)}
+                  className='text-destructive hover:bg-destructive/10 hover:text-destructive'
+                >
+                  <Trash2 className='size-4' aria-hidden='true' />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom'>
+                {t('cleanupAction')}
+              </TooltipContent>
+            </Tooltip>
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              {t('refresh')}
+            </Button>
+          </div>
         }
       />
       <form onSubmit={applyFilters} className='flex flex-wrap items-end gap-3'>
@@ -418,6 +446,19 @@ export default function SecurityAuditPage() {
           )}
         </SheetContent>
       </Sheet>
+      <AuditCleanupDialog
+        open={cleanupOpen}
+        onOpenChange={setCleanupOpen}
+        locale={locale}
+        timeZone={timeZone}
+        onCleaned={() => {
+          setSelected(null);
+          setPage(1);
+          void queryClient.invalidateQueries({
+            queryKey: ['admin', 'automation', 'audit'],
+          });
+        }}
+      />
     </PageContainer>
   );
 }

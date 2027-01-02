@@ -49,6 +49,23 @@
     "audit": {
       "description": "Review CLI and MCP writes, failed requests, and idempotent replays.",
       "refresh": "Refresh",
+      "cleanupAction": "Delete old records",
+      "cleanupDialog": {
+        "title": "Delete Old Audit Records",
+        "description": "Permanently delete automation audit records older than the specified number of days. This action cannot be undone.",
+        "daysLabel": "Delete records older than",
+        "daysUnit": "days",
+        "presetAll": "All (0 days)",
+        "presetDays": "{days} days",
+        "previewAll": "All audit records created up to now will be permanently deleted.",
+        "previewDays": "All audit records older than {days} days (before {cutoff}) will be permanently deleted.",
+        "invalidDays": "Enter an integer between 0 and {max}.",
+        "cancel": "Cancel",
+        "confirm": "Delete permanently",
+        "deleting": "Deleting…",
+        "success": "Permanently deleted {count} audit records",
+        "failed": "Failed to delete audit records"
+      },
       "search": "Search",
       "operation": "Operation ID",
       "effect": "Operation type",

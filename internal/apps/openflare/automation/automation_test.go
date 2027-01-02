@@ -295,6 +295,85 @@ func TestKeyedOperationReplayAcrossRESTAndMCP(t *testing.T) {
 	require.Equal(t, "root_domain=idempotency.example", page.Data.Results[0].TargetSummary)
 }
 
+func TestCleanupAutomationAudit(t *testing.T) {
+	server, database := automationTestServer(t, false)
+	client := server.Client()
+	const cleanupPath = "/api/v1/admin/automation/audit-logs/cleanup"
+	const auditPath = "/api/v1/admin/automation/audit-logs"
+
+	postCleanup := func(body string, expectedStatus int) int64 {
+		t.Helper()
+		reply, err := client.Post(server.URL+cleanupPath, "application/json", strings.NewReader(body))
+		require.NoError(t, err)
+		defer reply.Body.Close()
+		require.Equal(t, expectedStatus, reply.StatusCode)
+		if expectedStatus != http.StatusOK {
+			return 0
+		}
+		var res struct {
+			Data auditCleanupResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(reply.Body).Decode(&res))
+		return res.Data.Deleted
+	}
+
+	// Unauthenticated request is rejected.
+	postCleanup(`{"older_than_days":7}`, http.StatusUnauthorized)
+
+	// Authenticate as admin via test session endpoint.
+	client.Jar, _ = cookiejar.New(nil)
+	sessionResp, err := client.Get(server.URL + "/test-session")
+	require.NoError(t, err)
+	require.NoError(t, sessionResp.Body.Close())
+
+	// Invalid thresholds are rejected.
+	postCleanup(`{}`, http.StatusBadRequest)
+	postCleanup(`{"older_than_days":-1}`, http.StatusBadRequest)
+	postCleanup(`{"older_than_days":3651}`, http.StatusBadRequest)
+
+	now := time.Now().UTC()
+	entries := []store.AuditEntry{
+		{
+			RequestID: "req-recent", UserID: 991, Username: "admin", Transport: transportCLI,
+			OperationID: "op-a", Effect: "write", Method: http.MethodPost, Path: "/x",
+			StatusCode: http.StatusOK, CreatedAt: now.Add(-2 * 24 * time.Hour),
+		},
+		{
+			RequestID: "req-old", UserID: 991, Username: "admin", Transport: transportMCP,
+			OperationID: "op-b", Effect: "write", Method: http.MethodPost, Path: "/mcp",
+			StatusCode: http.StatusOK, CreatedAt: now.Add(-10 * 24 * time.Hour),
+		},
+		{
+			RequestID: "req-expired", UserID: 991, Username: "admin", Transport: transportCLI,
+			OperationID: "op-c", Effect: "write", Method: http.MethodPost, Path: "/x",
+			StatusCode: http.StatusOK, CreatedAt: now.Add(-45 * 24 * time.Hour),
+		},
+	}
+	for _, entry := range entries {
+		require.NoError(t, store.SaveAudit(t.Context(), entry))
+	}
+
+	// Delete older than 7 days: removes req-old and req-expired, keeps req-recent.
+	require.EqualValues(t, 2, postCleanup(`{"older_than_days":7}`, http.StatusOK))
+
+	reply, err := client.Get(server.URL + auditPath)
+	require.NoError(t, err)
+	defer reply.Body.Close()
+	require.Equal(t, http.StatusOK, reply.StatusCode)
+	var page struct {
+		Data store.AuditPage `json:"data"`
+	}
+	require.NoError(t, json.NewDecoder(reply.Body).Decode(&page))
+	require.EqualValues(t, 1, page.Data.Total)
+	require.Equal(t, "req-recent", page.Data.Results[0].RequestID)
+
+	// Delete older than 0 days: removes remaining record.
+	require.EqualValues(t, 1, postCleanup(`{"older_than_days":0}`, http.StatusOK))
+	var remaining int64
+	require.NoError(t, database.Table("w_automation_audit_logs").Count(&remaining).Error)
+	require.EqualValues(t, 0, remaining)
+}
+
 func TestOperationsWorkflow(t *testing.T) {
 	server, _ := automationTestServer(t, true)
 	client := server.Client()

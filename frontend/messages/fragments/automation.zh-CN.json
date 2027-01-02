@@ -49,6 +49,23 @@
     "audit": {
       "description": "查看 CLI 与 MCP 的写入、请求失败和幂等重放记录。",
       "refresh": "刷新",
+      "cleanupAction": "删除历史记录",
+      "cleanupDialog": {
+        "title": "删除历史审计记录",
+        "description": "永久删除指定天数前的自动化审计记录，操作不可恢复。",
+        "daysLabel": "删除早于以下天数的记录",
+        "daysUnit": "天",
+        "presetAll": "全部 (0 天)",
+        "presetDays": "{days} 天前",
+        "previewAll": "将永久删除截至目前的全部审计记录。",
+        "previewDays": "将永久删除 {days} 天前（早于 {cutoff}）的所有审计记录。",
+        "invalidDays": "请输入 0 至 {max} 之间的整数。",
+        "cancel": "取消",
+        "confirm": "确认删除",
+        "deleting": "正在删除…",
+        "success": "已永久删除 {count} 条审计记录",
+        "failed": "删除审计记录失败"
+      },
       "search": "关键字",
       "operation": "操作 ID",
       "effect": "操作类型",

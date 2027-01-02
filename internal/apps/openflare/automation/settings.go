@@ -108,5 +108,6 @@ func RevokeUserGrants(ctx context.Context, userID uint64) error {
 func RegisterSettings(group *gin.RouterGroup) {
 	group.GET("/mcp", getMCPSettings)
 	group.GET("/audit-logs", getAutomationAudit)
+	group.POST("/audit-logs/cleanup", cleanupAutomationAudit)
 	group.DELETE("/grants", revokeBrowserGrants)
 }

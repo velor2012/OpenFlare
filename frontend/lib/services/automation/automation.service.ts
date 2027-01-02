@@ -3,6 +3,7 @@ import { BaseService } from '@/lib/services/core';
 import type {
   AutomationAuditFilters,
   AutomationAuditPage,
+  CleanupAutomationAuditResponse,
   MCPSettings,
 } from './types';
 
@@ -22,6 +23,12 @@ export class AutomationService extends BaseService {
       { ...filters },
       { headers: new AxiosHeaders(), signal },
     );
+  }
+
+  static cleanupAudit(olderThanDays: number) {
+    return this.post<CleanupAutomationAuditResponse>('/audit-logs/cleanup', {
+      older_than_days: olderThanDays,
+    });
   }
 
   static revokeGrants() {

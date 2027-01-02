@@ -46,3 +46,7 @@ export interface AutomationAuditPage {
   total: number;
   results: AutomationAuditEntry[];
 }
+
+export interface CleanupAutomationAuditResponse {
+  deleted: number;
+}

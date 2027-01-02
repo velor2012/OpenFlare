@@ -14,17 +14,20 @@ import (
 	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/automation/internal/store"
 	"github.com/Rain-kl/OpenFlare/internal/automationcontract"
 	"github.com/Rain-kl/OpenFlare/internal/openflare/routeidentity"
+	"github.com/Rain-kl/OpenFlare/internal/shared/httpx"
 	"github.com/Rain-kl/OpenFlare/internal/shared/response"
 	"github.com/Rain-kl/OpenFlare/pkg/logger"
 	"github.com/gin-gonic/gin"
 )
 
 const (
-	auditRetention = 30 * 24 * time.Hour
-	errAuditQuery  = "invalidAutomationAuditQuery"
-	errAuditLoad   = "automationAuditLoadFailed"
-	transportCLI   = "cli"
-	transportMCP   = "mcp"
+	auditRetention      = 30 * 24 * time.Hour
+	maxAuditCleanupDays = 3650
+	errAuditQuery       = "invalidAutomationAuditQuery"
+	errAuditLoad        = "automationAuditLoadFailed"
+	errAuditCleanup     = "automationAuditCleanupFailed"
+	transportCLI        = "cli"
+	transportMCP        = "mcp"
 )
 
 type operationCall struct {
@@ -130,6 +133,57 @@ func listAudit(ctx context.Context, query store.AuditQuery) (store.AuditPage, er
 		query.PageSize = 20
 	}
 	return store.ListAudit(ctx, query, time.Now().UTC().Add(-auditRetention))
+}
+
+type auditCleanupRequest struct {
+	OlderThanDays *int `json:"older_than_days" binding:"required"`
+}
+
+type auditCleanupResponse struct {
+	Deleted int64 `json:"deleted"`
+}
+
+func cleanupAudit(ctx context.Context, olderThanDays int) (auditCleanupResponse, error) {
+	cutoff := time.Now().UTC()
+	if olderThanDays > 0 {
+		cutoff = cutoff.Add(-time.Duration(olderThanDays) * 24 * time.Hour)
+	}
+	deleted, err := store.PruneAudit(ctx, cutoff)
+	if err != nil {
+		return auditCleanupResponse{}, err
+	}
+	return auditCleanupResponse{Deleted: deleted}, nil
+}
+
+// @Summary Delete automation audit records older than specified days
+// @Tags admin-automation
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param request body auditCleanupRequest true "Cleanup threshold (0 deletes all records before now)"
+// @Success 200 {object} response.Any{data=auditCleanupResponse}
+// @Failure 400,401,403,500 {object} response.Any
+// @Router /api/v1/admin/automation/audit-logs/cleanup [post]
+func cleanupAutomationAudit(c *gin.Context) {
+	userID, ok := adminSettingsSession(c)
+	if !ok {
+		return
+	}
+	var req auditCleanupRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	if req.OlderThanDays == nil || *req.OlderThanDays < 0 || *req.OlderThanDays > maxAuditCleanupDays {
+		response.AbortBadRequest(c, errAuditQuery)
+		return
+	}
+	res, err := cleanupAudit(c.Request.Context(), *req.OlderThanDays)
+	if err != nil {
+		settingsError(c, errAuditCleanup, err)
+		return
+	}
+	logger.InfoF(c.Request.Context(), "Admin user_id=%d cleaned up %d automation audit records older than %d days", userID, res.Deleted, *req.OlderThanDays)
+	c.JSON(http.StatusOK, response.OK(res))
 }
 
 // @Summary List automation audit records
