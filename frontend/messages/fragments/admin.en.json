@@ -1516,7 +1516,7 @@
       },
       "controls": {
         "formDemoTitle": "Form & input interaction demo",
-        "formDemoDesc": "Includes button variants, dropdown selects, checkboxes, and standard input styles",
+        "formDemoDesc": "Display only high-frequency core fields by default and place tuning options inside progressive disclosure sections.",
         "taskName": "Task name",
         "taskNamePlaceholder": "Enter task description...",
         "taskNameHint": "Task name is used for human-readable display in execution records",
@@ -1526,6 +1526,11 @@
         "categoryCleanup": "Expired disk cleanup",
         "allowNotify": "Allow async push notifications",
         "allowNotifyDesc": "When checked, multi-channel push notifications will be dispatched after successful task completion.",
+        "advancedTitle": "Advanced options",
+        "advancedSummary": "Retry and notification policy",
+        "retryCount": "Retry attempts",
+        "retryCountHint": "Defaults to 0. Changing a value displays a modified count on the collapsed header.",
+        "compactToggleHint": "Use MoreOptionsToggle for lightweight inline expansion in compact toolbars or forms.",
         "buttonStyles": "Button style alignment:",
         "primaryButton": "Primary action",
         "secondaryButton": "Secondary action",
@@ -1533,9 +1538,11 @@
         "ghostButton": "Ghost",
         "formDesignSpec": "Form design specification",
         "spec": {
-          "unifiedHeight": "1. Unified control height and shadow:",
+          "unifiedHeight": "1. Unified control height and flat styling:",
           "checkboxAlignment": "2. Checkbox and text alignment:",
-          "buttonStrategy": "3. Button usage strategy:"
+          "buttonStrategy": "3. Button and reserved dashed styling:",
+          "progressiveDisclosure": "4. Progressive disclosure tiers:",
+          "progressiveDisclosureDesc": "Keep L1 core fields visible by default. Place L2 secondary options in DisclosureSection (prefer variant='plain' inside cards to avoid nested borders) with a modified count. Move L3 expert orchestration to a secondary route or Sheet."
         }
       },
       "table": {
@@ -1573,14 +1580,14 @@
         },
         "tableDesignSpec": "Table design specification and code template",
         "spec": {
-          "container": "Table containers must use dashed-border containers, i.e. class name:",
+          "container": "Table containers reuse DataTableFrame with a flat 1px hairline border (",
           "headerBg": "Table header background is",
-          "headerStyle": ". Header cell font is small and bold.",
-          "cellDivider": "Cells use dashed dividers between rows and columns (",
+          "headerStyle": ". Header cell font is small and semibold.",
+          "cellDivider": "Rows use hairline solid dividers (",
           "rowHover": "). Table row hover uses a gentle transition.",
           "monoFont": "Encoded, primary key, or unique ID fields must use monospace font:",
-          "badgeStyle": "Badges should be rounded (",
-          "badgeStyle2": ") with light backgrounds and corresponding icon dots for a modern, high-contrast visual feel.",
+          "badgeStyle": "Status tags reuse StatusBadge (",
+          "badgeStyle2": ") with semantic tones that adapt to light and dark themes; avoid hardcoded palette classes.",
           "rowActions": "Row actions uniformly use icon-only controls (",
           "rowActions2": "), centered in a single row with Tooltip hints and accessible labels."
         }
@@ -1596,8 +1603,8 @@
         "dbStatus": "Connection pool auto-maintained, max connections: 100",
         "dashboardDesignSpec": "Metric cards & dashboard design specification",
         "spec": {
-          "dashedBorder": "Metric cards uniformly use",
-          "dashedBorder2": "for border and shadow.",
+          "dashedBorder": "Metric cards use a flat 1px hairline border without shadows (",
+          "dashedBorder2": "). Dashed borders are reserved for empty states, loading placeholders, dropzones, and secondary add slots.",
           "headerLayout": "Header uses",
           "headerLayout2": "layout: small title text on the left, Lucide icon on the right.",
           "valueStyle": "Numeric emphasis uses and only uses",

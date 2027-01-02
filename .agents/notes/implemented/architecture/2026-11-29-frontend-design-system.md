@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> **演进提案**：后续视觉边框收敛（细实线为主、虚线回归空态/占位槽位）与三级渐进式披露设计语言见 [2027-01-02-minimalist-progressive-disclosure-design-language](../../proposed/architecture/2027-01-02-minimalist-progressive-disclosure-design-language.md)（目前仅更新规范文档，存量组件尚未迁移）。
+> **后续演进**：视觉边框收敛（细实线为主、虚线回归空态/占位槽位）与三级渐进式披露组件及规范见 [2027-01-02-minimalist-progressive-disclosure-design-language](2027-01-02-minimalist-progressive-disclosure-design-language.md)。
 
 ## Problem
 

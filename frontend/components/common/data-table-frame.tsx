@@ -11,7 +11,7 @@ export interface DataTableFrameProps {
 }
 
 /**
- * Flat dashed container framing data tables with optional top toolbar and footer pagination.
+ * Flat hairline-bordered container framing data tables with optional top toolbar and footer pagination.
  */
 export function DataTableFrame({
   toolbar,
@@ -29,7 +29,7 @@ export function DataTableFrame({
       ) : null}
       <div
         className={cn(
-          'overflow-hidden rounded-lg border border-dashed bg-background',
+          'overflow-hidden rounded-lg border bg-background',
           frameClassName,
         )}
       >

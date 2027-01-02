@@ -161,7 +161,7 @@ export function IPGroupQuickAddBody({
   return (
     <div className='space-y-3'>
       {matchedGroups.length > 0 ? (
-        <div className='space-y-2 rounded-lg border border-dashed p-2.5'>
+        <div className='space-y-2 rounded-lg border p-2.5'>
           <p className='text-xs font-medium text-foreground'>
             {t('alreadyIn')}
           </p>
@@ -170,7 +170,7 @@ export function IPGroupQuickAddBody({
             {matchedGroups.map((group) => (
               <div
                 key={group.id}
-                className='flex items-center justify-between gap-2 rounded-md border border-dashed px-2.5 py-1.5'
+                className='flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5'
               >
                 <div className='min-w-0'>
                   <p className='truncate text-xs font-medium'>{group.name}</p>

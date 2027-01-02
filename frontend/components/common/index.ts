@@ -10,6 +10,13 @@ export {
   type DataTableFrameProps,
 } from './data-table-frame';
 export {
+  DisclosureSection,
+  MoreOptionsToggle,
+  type DisclosureSectionProps,
+  type DisclosureVariant,
+  type MoreOptionsToggleProps,
+} from './disclosure-section';
+export {
   EmptyInline,
   EmptyState,
   EmptyStateWithBorder,

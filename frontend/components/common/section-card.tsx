@@ -24,7 +24,7 @@ export interface SectionCardProps {
 }
 
 /**
- * Dashed flat section card with unified header, optional icon, action slot, and footer.
+ * Minimalist flat section card with unified header, optional icon, action slot, and footer.
  */
 export function SectionCard({
   title,

@@ -14,7 +14,11 @@
     "loadFailed": "加载失败",
     "previousPage": "上一页",
     "nextPage": "下一页",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "moreOptions": "更多选项",
+    "lessOptions": "收起选项",
+    "modifiedCount": "已修改 {count} 项",
+    "hasValidationError": "存在校验错误"
   },
   "contexts": {
     "adminUsers": {

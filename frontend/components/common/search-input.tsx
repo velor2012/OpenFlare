@@ -18,7 +18,7 @@ export interface SearchInputProps
 }
 
 /**
- * Unified dashed search input with leading search icon and optional clear button.
+ * Unified search input with leading search icon and optional clear button.
  */
 export function SearchInput({
   value,
@@ -45,11 +45,7 @@ export function SearchInput({
         disabled={disabled}
         placeholder={placeholder ?? t('search')}
         onChange={(event) => onValueChange(event.target.value)}
-        className={cn(
-          'border-dashed bg-background pl-8',
-          showClear && 'pr-8',
-          className,
-        )}
+        className={cn('bg-background pl-8', showClear && 'pr-8', className)}
         {...props}
       />
       {showClear ? (
