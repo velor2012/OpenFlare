@@ -116,6 +116,94 @@ func siteOIDCEntryURL(ctx context.Context) (string, error) {
 	return origin + config.Config.App.APIPrefix + "/v1/site-auth", nil
 }
 
+type snapshotUpstreamFields struct {
+	upstreamType         string
+	originURL            string
+	upstreams            []string
+	tunnelID             *uint
+	tunnelTargetAddr     string
+	tunnelTargetProtocol string
+	pagesProjectID       *uint
+	computeProjectID     *uint
+	pagesDeployment      *edgeconfig.PagesDeployment
+}
+
+type snapshotCacheFields struct {
+	cacheRules        []string
+	cacheShareScope   string
+	cachePublicPaths  []string
+	cacheExcludePaths []string
+	purgeHistory      []protocol.CachePurgeCommand
+	cacheAdvanced     *edgeconfig.RouteCacheAdvanced
+}
+
+func resolveSnapshotUpstream(ctx context.Context, route site.SnapshotRoute) (snapshotUpstreamFields, error) {
+	out := snapshotUpstreamFields{
+		upstreamType: edgeconfig.NormalizeUpstreamType(route.UpstreamType),
+		originURL:    route.OriginURL,
+		upstreams:    []string{},
+	}
+	var err error
+	switch out.upstreamType {
+	case edgeconfig.UpstreamTypeTunnel:
+		out.originURL = ""
+		out.tunnelID = route.TunnelID
+		out.tunnelTargetAddr = strings.TrimSpace(route.TunnelTargetAddr)
+		out.tunnelTargetProtocol = edgeconfig.NormalizeTunnelTargetProtocol(route.TunnelTargetProtocol)
+	case edgeconfig.UpstreamTypeCompute:
+		if route.ComputeProjectID == nil || *route.ComputeProjectID == 0 {
+			return snapshotUpstreamFields{}, fmt.Errorf("missing compute project for route %s", route.SiteName)
+		}
+		out.computeProjectID = route.ComputeProjectID
+		out.originURL = ""
+	case edgeconfig.UpstreamTypePages:
+		out.originURL, out.upstreams, out.pagesProjectID, out.pagesDeployment, err = buildPagesRouteSnapshot(ctx, route)
+		if err != nil {
+			return snapshotUpstreamFields{}, err
+		}
+	default:
+		out.upstreams, err = edgeconfig.DecodeStoredUpstreams(route.Upstreams, route.OriginURL)
+		if err != nil {
+			return snapshotUpstreamFields{}, fmt.Errorf("invalid upstream configuration for route %s", route.SiteName)
+		}
+	}
+	return out, nil
+}
+
+func resolveSnapshotCache(route site.SnapshotRoute) (snapshotCacheFields, error) {
+	var out snapshotCacheFields
+	var err error
+	out.cacheRules, err = edgeconfig.DecodeStoredCacheRules(route.CacheRules)
+	if err != nil {
+		return snapshotCacheFields{}, fmt.Errorf("invalid cache rules for route %s", route.SiteName)
+	}
+	if route.CacheEnabled {
+		out.cacheShareScope = edgeconfig.NormalizeCacheShareScope(route.CacheShareScope)
+		out.cachePublicPaths, err = edgeconfig.DecodeStoredCachePublicPaths(route.CachePublicPaths)
+		if err != nil {
+			return snapshotCacheFields{}, fmt.Errorf("invalid cache public paths for route %s", route.SiteName)
+		}
+		out.cacheExcludePaths, err = edgeconfig.DecodeStoredCacheExcludePaths(route.CacheExcludePaths)
+		if err != nil {
+			return snapshotCacheFields{}, fmt.Errorf("invalid cache exclude paths for route %s", route.SiteName)
+		}
+		if out.cacheShareScope == edgeconfig.CacheShareScopeOriginExplicit {
+			out.cacheShareScope = ""
+		}
+	}
+	if route.CachePurgeGeneration > 0 {
+		if err := json.Unmarshal([]byte(route.CachePurgeHistory), &out.purgeHistory); err != nil {
+			return snapshotCacheFields{}, fmt.Errorf("invalid cache purge history for route %d", route.ID)
+		}
+	}
+	advanced, err := edgeconfig.DecodeStoredRouteCacheAdvanced(route.CacheAdvancedJSON)
+	if err != nil {
+		return snapshotCacheFields{}, fmt.Errorf("route %d: %w", route.ID, err)
+	}
+	out.cacheAdvanced = edgeconfig.EffectiveRouteCacheAdvanced(route.CacheEnabled, advanced)
+	return out, nil
+}
+
 func buildSnapshotRoutes(ctx context.Context, routes []site.SnapshotRoute) ([]snapshotRoute, error) {
 	items := make([]snapshotRoute, 0, len(routes))
 	var oidcURL string
@@ -138,70 +226,14 @@ func buildSnapshotRoutes(ctx context.Context, routes []site.SnapshotRoute) ([]sn
 		if err != nil {
 			return nil, fmt.Errorf("invalid custom request headers for route %s", route.SiteName)
 		}
-		upstreamType := edgeconfig.NormalizeUpstreamType(route.UpstreamType)
-		originURL := route.OriginURL
-		upstreams := []string{}
-		var tunnelID *uint
-		var tunnelTargetAddr string
-		var tunnelTargetProtocol string
-		var pagesProjectID *uint
-		var computeProjectID *uint
-		var pagesDeployment *edgeconfig.PagesDeployment
-		switch upstreamType {
-		case edgeconfig.UpstreamTypeTunnel:
-			originURL = ""
-			tunnelID = route.TunnelID
-			tunnelTargetAddr = strings.TrimSpace(route.TunnelTargetAddr)
-			tunnelTargetProtocol = edgeconfig.NormalizeTunnelTargetProtocol(route.TunnelTargetProtocol)
-		case edgeconfig.UpstreamTypeCompute:
-			if route.ComputeProjectID == nil || *route.ComputeProjectID == 0 {
-				return nil, fmt.Errorf("missing compute project for route %s", route.SiteName)
-			}
-			computeProjectID = route.ComputeProjectID
-			originURL = ""
-		case edgeconfig.UpstreamTypePages:
-			originURL, upstreams, pagesProjectID, pagesDeployment, err = buildPagesRouteSnapshot(ctx, route)
-			if err != nil {
-				return nil, err
-			}
-		default:
-			upstreams, err = edgeconfig.DecodeStoredUpstreams(route.Upstreams, route.OriginURL)
-			if err != nil {
-				return nil, fmt.Errorf("invalid upstream configuration for route %s", route.SiteName)
-			}
-		}
-		cacheRules, err := edgeconfig.DecodeStoredCacheRules(route.CacheRules)
+		upstream, err := resolveSnapshotUpstream(ctx, route)
 		if err != nil {
-			return nil, fmt.Errorf("invalid cache rules for route %s", route.SiteName)
+			return nil, err
 		}
-		var cacheShareScope string
-		var cachePublicPaths []string
-		var cacheExcludePaths []string
-		if route.CacheEnabled {
-			cacheShareScope = edgeconfig.NormalizeCacheShareScope(route.CacheShareScope)
-			cachePublicPaths, err = edgeconfig.DecodeStoredCachePublicPaths(route.CachePublicPaths)
-			if err != nil {
-				return nil, fmt.Errorf("invalid cache public paths for route %s", route.SiteName)
-			}
-			cacheExcludePaths, err = edgeconfig.DecodeStoredCacheExcludePaths(route.CacheExcludePaths)
-			if err != nil {
-				return nil, fmt.Errorf("invalid cache exclude paths for route %s", route.SiteName)
-			}
-			if cacheShareScope == edgeconfig.CacheShareScopeOriginExplicit {
-				cacheShareScope = ""
-			}
-		}
-		var purgeHistory []protocol.CachePurgeCommand
-		if route.CachePurgeGeneration > 0 {
-			if err := json.Unmarshal([]byte(route.CachePurgeHistory), &purgeHistory); err != nil {
-				return nil, fmt.Errorf("invalid cache purge history for route %d", route.ID)
-			}
-		}
-		advanced, err := edgeconfig.DecodeStoredRouteCacheAdvanced(route.CacheAdvancedJSON)
+		cache, err := resolveSnapshotCache(route)
 		if err != nil {
-			return nil, fmt.Errorf("route %d: %w", route.ID, err)
+			return nil, err
 		}
-		cacheAdvanced := edgeconfig.EffectiveRouteCacheAdvanced(route.CacheEnabled, advanced)
 		var siteOIDCURL string
 		if route.SiteOIDCSourceID != 0 {
 			if oidcURL == "" {
@@ -216,9 +248,9 @@ func buildSnapshotRoutes(ctx context.Context, routes []site.SnapshotRoute) ([]sn
 			ID:                   route.ID,
 			SiteName:             route.SiteName,
 			Domains:              domains,
-			OriginURL:            originURL,
+			OriginURL:            upstream.originURL,
 			OriginHost:           route.OriginHost,
-			Upstreams:            upstreams,
+			Upstreams:            upstream.upstreams,
 			Enabled:              route.Enabled,
 			EnableHTTPS:          route.EnableHTTPS,
 			EnableHTTP2:          route.EnableHTTP2,
@@ -231,13 +263,13 @@ func buildSnapshotRoutes(ctx context.Context, routes []site.SnapshotRoute) ([]sn
 			Performance:          json.RawMessage(route.PerformanceJSON),
 			CacheEnabled:         route.CacheEnabled,
 			CachePolicy:          route.CachePolicy,
-			CacheRules:           cacheRules,
-			CacheShareScope:      cacheShareScope,
-			CachePublicPaths:     cachePublicPaths,
-			CacheExcludePaths:    cacheExcludePaths,
+			CacheRules:           cache.cacheRules,
+			CacheShareScope:      cache.cacheShareScope,
+			CachePublicPaths:     cache.cachePublicPaths,
+			CacheExcludePaths:    cache.cacheExcludePaths,
 			CachePurgeGeneration: route.CachePurgeGeneration,
-			CachePurgeHistory:    purgeHistory,
-			CacheAdvanced:        cacheAdvanced,
+			CachePurgeHistory:    cache.purgeHistory,
+			CacheAdvanced:        cache.cacheAdvanced,
 			CustomHeaders:        customHeaders,
 			BasicAuthEnabled:     route.BasicAuthEnabled,
 			BasicAuthUsername:    route.BasicAuthUsername,
@@ -245,14 +277,14 @@ func buildSnapshotRoutes(ctx context.Context, routes []site.SnapshotRoute) ([]sn
 			SiteAuthTTLHours:     route.SiteAuthTTLHours,
 			SiteAuthKey:          route.SiteAuthKey,
 			SiteOIDCURL:          siteOIDCURL,
-			UpstreamType:         upstreamType,
-			TunnelID:             tunnelID,
-			TunnelTargetAddr:     tunnelTargetAddr,
-			TunnelTargetProto:    tunnelTargetProtocol,
-			PagesProjectID:       pagesProjectID,
-			ComputeProjectID:     computeProjectID,
+			UpstreamType:         upstream.upstreamType,
+			TunnelID:             upstream.tunnelID,
+			TunnelTargetAddr:     upstream.tunnelTargetAddr,
+			TunnelTargetProto:    upstream.tunnelTargetProtocol,
+			PagesProjectID:       upstream.pagesProjectID,
+			ComputeProjectID:     upstream.computeProjectID,
 			ComputeRegionID:      route.ComputeRegionID,
-			PagesDeployment:      pagesDeployment,
+			PagesDeployment:      upstream.pagesDeployment,
 		})
 	}
 	return items, nil

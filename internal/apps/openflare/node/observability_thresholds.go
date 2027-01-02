@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	maxPercentThreshold          = 100.0
 	maxLoadPerCoreThreshold      = 100.0
 	maxLatencyWarningMsThreshold = 60000.0
 )
@@ -38,8 +39,8 @@ func validateFleetThresholds(th FleetThresholds) error {
 		{th.StorageWarningPct, th.StorageCriticalPct},
 	}
 	for _, pair := range pctPairs {
-		if !isFiniteInRange(pair[0], 0, 100, true) ||
-			!isFiniteInRange(pair[1], 0, 100, true) ||
+		if !isFiniteInRange(pair[0], 0, maxPercentThreshold, true) ||
+			!isFiniteInRange(pair[1], 0, maxPercentThreshold, true) ||
 			pair[0] >= pair[1] {
 			return newValidationError(errInvalidObservabilityThresholds)
 		}
@@ -49,8 +50,8 @@ func validateFleetThresholds(th FleetThresholds) error {
 		th.LoadWarningPerCore >= th.LoadCriticalPerCore {
 		return newValidationError(errInvalidObservabilityThresholds)
 	}
-	if !isFiniteInRange(th.SuccessRateCritPct, 0, 100, true) ||
-		!isFiniteInRange(th.SuccessRateSLOPct, 0, 100, true) ||
+	if !isFiniteInRange(th.SuccessRateCritPct, 0, maxPercentThreshold, true) ||
+		!isFiniteInRange(th.SuccessRateSLOPct, 0, maxPercentThreshold, true) ||
 		th.SuccessRateCritPct >= th.SuccessRateSLOPct {
 		return newValidationError(errInvalidObservabilityThresholds)
 	}
@@ -81,7 +82,7 @@ func loadFleetThresholdsStrict(ctx context.Context) (FleetThresholds, error) {
 		return defaults, nil
 	}
 	if err := validateFleetThresholds(decoded); err != nil {
-		logger.WarnF(ctx, "[NodeObservability] stored alert thresholds failed validation; using defaults")
+		logger.WarnF(ctx, "[NodeObservability] stored alert thresholds failed validation; using defaults: %v", err)
 		return defaults, nil
 	}
 	return decoded, nil

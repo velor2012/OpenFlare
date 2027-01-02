@@ -413,19 +413,7 @@ func buildProxyRoute(ctx context.Context, route *cpsite.ProxyRoute, input Input)
 	if err != nil {
 		return nil, err
 	}
-	limitConnPerServer, err := normalizeProxyRouteLimitConnValue(input.LimitConnPerServer, "limit_conn_per_server")
-	if err != nil {
-		return nil, err
-	}
-	limitConnPerIP, err := normalizeProxyRouteLimitConnValue(input.LimitConnPerIP, "limit_conn_per_ip")
-	if err != nil {
-		return nil, err
-	}
-	limitRate, err := normalizeProxyRouteLimitRate(input.LimitRate)
-	if err != nil {
-		return nil, err
-	}
-	limitReqPerIP, err := normalizeProxyRouteLimitReqPerIP(input.LimitReqPerIP)
+	limitConnPerServer, limitConnPerIP, limitRate, limitReqPerIP, err := normalizeProxyRouteLimits(input)
 	if err != nil {
 		return nil, err
 	}
@@ -453,14 +441,7 @@ func buildProxyRoute(ctx context.Context, route *cpsite.ProxyRoute, input Input)
 	if route == nil {
 		route = &cpsite.ProxyRoute{CacheAdvancedJSON: "{}"}
 	}
-	if input.preserveAuth && route.ID != 0 {
-		if !input.EnableHTTPS && (route.SiteAuthTTLHours > 0 || route.SiteOIDCSourceID != 0) {
-			return nil, badRequestError(errProxyRouteSiteAuthHTTPS)
-		}
-		input.BasicAuthEnabled = route.BasicAuthEnabled
-		input.BasicAuthUsername = route.BasicAuthUsername
-		input.BasicAuthPassword = route.BasicAuthPassword
-	} else if err := applyProxyRouteAuth(ctx, route, &input); err != nil {
+	if err := prepareProxyRouteAuth(ctx, route, &input); err != nil {
 		return nil, err
 	}
 	cacheAdvancedJSON, err := resolveCacheAdvancedJSON(input.CacheAdvanced, route.CacheAdvancedJSON)
@@ -487,6 +468,39 @@ func buildProxyRoute(ctx context.Context, route *cpsite.ProxyRoute, input Input)
 		return nil, err
 	}
 	return route, nil
+}
+
+func prepareProxyRouteAuth(ctx context.Context, route *cpsite.ProxyRoute, input *Input) error {
+	if input.preserveAuth && route.ID != 0 {
+		if !input.EnableHTTPS && (route.SiteAuthTTLHours > 0 || route.SiteOIDCSourceID != 0) {
+			return badRequestError(errProxyRouteSiteAuthHTTPS)
+		}
+		input.BasicAuthEnabled = route.BasicAuthEnabled
+		input.BasicAuthUsername = route.BasicAuthUsername
+		input.BasicAuthPassword = route.BasicAuthPassword
+		return nil
+	}
+	return applyProxyRouteAuth(ctx, route, input)
+}
+
+func normalizeProxyRouteLimits(input Input) (int, int, string, string, error) {
+	limitConnPerServer, err := normalizeProxyRouteLimitConnValue(input.LimitConnPerServer, "limit_conn_per_server")
+	if err != nil {
+		return 0, 0, "", "", err
+	}
+	limitConnPerIP, err := normalizeProxyRouteLimitConnValue(input.LimitConnPerIP, "limit_conn_per_ip")
+	if err != nil {
+		return 0, 0, "", "", err
+	}
+	limitRate, err := normalizeProxyRouteLimitRate(input.LimitRate)
+	if err != nil {
+		return 0, 0, "", "", err
+	}
+	limitReqPerIP, err := normalizeProxyRouteLimitReqPerIP(input.LimitReqPerIP)
+	if err != nil {
+		return 0, 0, "", "", err
+	}
+	return limitConnPerServer, limitConnPerIP, limitRate, limitReqPerIP, nil
 }
 
 func buildProxyRouteViews(routes []*cpsite.ProxyRoute) ([]*View, error) {

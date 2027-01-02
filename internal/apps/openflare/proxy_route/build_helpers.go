@@ -139,14 +139,15 @@ func applyProxyRouteAuth(ctx context.Context, route *cpsite.ProxyRoute, input *I
 	input.SiteOIDC = oidc
 
 	ttl := 0
-	if input.SiteAuthTTLHours != nil {
+	switch {
+	case input.SiteAuthTTLHours != nil:
 		ttl = *input.SiteAuthTTLHours
-	} else if input.SiteOIDC != nil {
+	case input.SiteOIDC != nil:
 		ttl = 24
 		if route.SiteOIDCSourceID != 0 {
 			ttl = route.SiteAuthTTLHours
 		}
-	} else if !input.BasicAuthEnabled && route.SiteOIDCSourceID == 0 && route.SiteAuthTTLHours > 0 {
+	case !input.BasicAuthEnabled && route.SiteOIDCSourceID == 0 && route.SiteAuthTTLHours > 0:
 		// Older clients omit the field when editing other route settings.
 		ttl = route.SiteAuthTTLHours
 		input.BasicAuthUsername = route.BasicAuthUsername
@@ -194,15 +195,19 @@ func validateProxyRouteAuth(input *Input, ttl int) error {
 		}
 		return nil
 	}
-	if ttl > 0 && (input.BasicAuthUsername == "" || input.BasicAuthPassword == "" ||
-		len(input.BasicAuthUsername) > maxSiteAuthCredentialBytes || len(input.BasicAuthPassword) > maxSiteAuthCredentialBytes ||
-		strings.ContainsRune(input.BasicAuthUsername, 0) || strings.ContainsRune(input.BasicAuthPassword, 0)) {
+	if ttl > 0 && invalidSiteAuthCredentials(input.BasicAuthUsername, input.BasicAuthPassword) {
 		return badRequestError(errProxyRouteSiteAuthCredentials)
 	}
 	if input.BasicAuthEnabled && (input.BasicAuthUsername == "" || input.BasicAuthPassword == "") {
 		return badRequestError(errProxyRouteBasicAuth)
 	}
 	return nil
+}
+
+func invalidSiteAuthCredentials(username, password string) bool {
+	return username == "" || password == "" ||
+		len(username) > maxSiteAuthCredentialBytes || len(password) > maxSiteAuthCredentialBytes ||
+		strings.ContainsRune(username, 0) || strings.ContainsRune(password, 0)
 }
 
 func populateProxyRouteFields(route *cpsite.ProxyRoute, input Input, resolved resolvedRouteFields) {

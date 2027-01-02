@@ -60,7 +60,7 @@ func main() {
 }
 
 func run(configPath, specOverride string, check bool) error {
-	rawCfg, err := os.ReadFile(configPath)
+	rawCfg, err := os.ReadFile(configPath) //nolint:gosec // build-time CLI reads configured manifest path
 	if err != nil {
 		return fmt.Errorf("read config %s: %w", configPath, err)
 	}
@@ -79,7 +79,7 @@ func run(configPath, specOverride string, check bool) error {
 		return errors.New("spec path is required")
 	}
 
-	rawSpec, err := os.ReadFile(specPath)
+	rawSpec, err := os.ReadFile(specPath) //nolint:gosec // build-time CLI reads configured swagger spec path
 	if err != nil {
 		return fmt.Errorf("read spec %s: %w", specPath, err)
 	}

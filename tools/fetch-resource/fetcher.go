@@ -1,6 +1,7 @@
 // Copyright 2026 Arctel.net
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// Package fetchresource downloads and verifies OpenFlare-Data release assets.
 package fetchresource
 
 import (
@@ -51,6 +52,22 @@ const (
 	licenseGeoLite2 = "CC BY-SA 4.0 / MaxMind GeoLite2 EULA"
 	licenseSapics   = "PDDL-1.0 (sapics/ip-location-db)"
 	licenseBGPTools = "bgp.tools (Attribution Required)"
+
+	geoIPSourceFyralabs = "fyralabs"
+	geoIPSourceSapics   = "sapics"
+
+	assetGeoLite2Country = "GeoLite2-Country.mmdb"
+	assetGeoLite2City    = "GeoLite2-City.mmdb"
+	assetGeoLite2ASN     = "GeoLite2-ASN.mmdb"
+	assetSapicsCountry   = "sapics-country.mmdb"
+	assetSapicsASN       = "sapics-asn.mmdb"
+	assetBGPToolsASNs    = "bgptools-asns.csv"
+	assetBGPToolsTags    = "bgptools-tags.txt"
+	assetBGPToolsASNTags = "bgptools-asn-tags.txt"
+	assetBGPToolsTable   = "bgptools-table.jsonl.gz"
+
+	minChecksumFields  = 2
+	maxGzipVerifyBytes = 4 << 30
 )
 
 var mmdbMetadataMarker = []byte("\xab\xcd\xefMaxMind.com")
@@ -63,15 +80,15 @@ type AssetMeta struct {
 }
 
 var knownAssets = map[string]AssetMeta{
-	"GeoLite2-Country.mmdb":   {Key: "geoip_country", License: licenseGeoLite2, GeoIPSource: "fyralabs"},
-	"GeoLite2-City.mmdb":      {Key: "geoip_city", License: licenseGeoLite2, GeoIPSource: "fyralabs"},
-	"GeoLite2-ASN.mmdb":       {Key: "geoip_asn", License: licenseGeoLite2, GeoIPSource: "fyralabs"},
-	"sapics-country.mmdb":     {Key: "geoip_country", License: licenseSapics, GeoIPSource: "sapics"},
-	"sapics-asn.mmdb":         {Key: "geoip_asn", License: licenseSapics, GeoIPSource: "sapics"},
-	"bgptools-asns.csv":       {Key: "bgptools_asns", License: licenseBGPTools},
-	"bgptools-tags.txt":       {Key: "bgptools_tags", License: licenseBGPTools},
-	"bgptools-asn-tags.txt":   {Key: "bgptools_asn_tags", License: licenseBGPTools},
-	"bgptools-table.jsonl.gz": {Key: "bgptools_table", License: licenseBGPTools},
+	assetGeoLite2Country: {Key: "geoip_country", License: licenseGeoLite2, GeoIPSource: geoIPSourceFyralabs},
+	assetGeoLite2City:    {Key: "geoip_city", License: licenseGeoLite2, GeoIPSource: geoIPSourceFyralabs},
+	assetGeoLite2ASN:     {Key: "geoip_asn", License: licenseGeoLite2, GeoIPSource: geoIPSourceFyralabs},
+	assetSapicsCountry:   {Key: "geoip_country", License: licenseSapics, GeoIPSource: geoIPSourceSapics},
+	assetSapicsASN:       {Key: "geoip_asn", License: licenseSapics, GeoIPSource: geoIPSourceSapics},
+	assetBGPToolsASNs:    {Key: "bgptools_asns", License: licenseBGPTools},
+	assetBGPToolsTags:    {Key: "bgptools_tags", License: licenseBGPTools},
+	assetBGPToolsASNTags: {Key: "bgptools_asn_tags", License: licenseBGPTools},
+	assetBGPToolsTable:   {Key: "bgptools_table", License: licenseBGPTools},
 }
 
 // ManifestEntry mirrors a single dataset record in manifest.json.
@@ -214,27 +231,27 @@ func ValidateAssetName(name string) error {
 func PresetAssets(preset, geoIPSource string) ([]string, error) {
 	switch strings.ToLower(strings.TrimSpace(preset)) {
 	case "dns-geoip":
-		return []string{"GeoLite2-Country.mmdb", "GeoLite2-City.mmdb", "GeoLite2-ASN.mmdb"}, nil
+		return []string{assetGeoLite2Country, assetGeoLite2City, assetGeoLite2ASN}, nil
 	case "edge-geoip":
-		return []string{"GeoLite2-Country.mmdb", "GeoLite2-City.mmdb"}, nil
-	case "sapics":
-		return []string{"sapics-country.mmdb", "sapics-asn.mmdb"}, nil
+		return []string{assetGeoLite2Country, assetGeoLite2City}, nil
+	case geoIPSourceSapics:
+		return []string{assetSapicsCountry, assetSapicsASN}, nil
 	case "bgptools":
-		return []string{"bgptools-asns.csv", "bgptools-tags.txt", "bgptools-asn-tags.txt", "bgptools-table.jsonl.gz"}, nil
+		return []string{assetBGPToolsASNs, assetBGPToolsTags, assetBGPToolsASNTags, assetBGPToolsTable}, nil
 	case "netintel", "all":
-		geo := []string{"GeoLite2-Country.mmdb", "GeoLite2-City.mmdb", "GeoLite2-ASN.mmdb"}
-		if strings.EqualFold(strings.TrimSpace(geoIPSource), "sapics") {
-			geo = []string{"sapics-country.mmdb", "sapics-asn.mmdb"}
+		geo := []string{assetGeoLite2Country, assetGeoLite2City, assetGeoLite2ASN}
+		if strings.EqualFold(strings.TrimSpace(geoIPSource), geoIPSourceSapics) {
+			geo = []string{assetSapicsCountry, assetSapicsASN}
 		}
-		return append(geo, "bgptools-asns.csv", "bgptools-tags.txt", "bgptools-asn-tags.txt", "bgptools-table.jsonl.gz"), nil
+		return append(geo, assetBGPToolsASNs, assetBGPToolsTags, assetBGPToolsASNTags, assetBGPToolsTable), nil
 	case "netintel-sapics":
 		return []string{
-			"sapics-country.mmdb",
-			"sapics-asn.mmdb",
-			"bgptools-asns.csv",
-			"bgptools-tags.txt",
-			"bgptools-asn-tags.txt",
-			"bgptools-table.jsonl.gz",
+			assetSapicsCountry,
+			assetSapicsASN,
+			assetBGPToolsASNs,
+			assetBGPToolsTags,
+			assetBGPToolsASNTags,
+			assetBGPToolsTable,
 		}, nil
 	default:
 		return nil, fmt.Errorf("unknown preset %q (expected dns-geoip, edge-geoip, sapics, bgptools, netintel, netintel-sapics, or all)", preset)
@@ -297,7 +314,7 @@ func ParseChecksums(raw []byte) map[string]string {
 	out := make(map[string]string)
 	for _, line := range strings.Split(string(raw), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 2 {
+		if len(fields) < minChecksumFields {
 			continue
 		}
 		name := strings.TrimPrefix(fields[1], "*")
@@ -368,27 +385,7 @@ func downloadFileOnce(ctx context.Context, req DownloadRequest, limit int64, fil
 	hasher := sha256.New()
 	multiOut := io.MultiWriter(file, hasher)
 
-	var written int64
-	if req.EnsureGzip {
-		br := bufio.NewReaderSize(limited, streamBufferBytes)
-		head, peekErr := br.Peek(gzipHeaderLen)
-		if peekErr != nil && peekErr != io.EOF {
-			cleanupTmp()
-			return DownloadResult{}, peekErr
-		}
-		alreadyGzip := len(head) == gzipHeaderLen && head[0] == 0x1f && head[1] == 0x8b
-		if alreadyGzip {
-			written, err = io.Copy(multiOut, br)
-		} else {
-			gzw := gzip.NewWriter(multiOut)
-			written, err = io.Copy(gzw, br)
-			if closeErr := gzw.Close(); err == nil {
-				err = closeErr
-			}
-		}
-	} else {
-		written, err = io.Copy(multiOut, limited)
-	}
+	written, err := writeDownloadStream(multiOut, limited, req.EnsureGzip)
 	if err != nil {
 		cleanupTmp()
 		return DownloadResult{}, err
@@ -413,23 +410,9 @@ func downloadFileOnce(ctx context.Context, req DownloadRequest, limit int64, fil
 		_ = os.Remove(tmpPath)
 		return DownloadResult{}, fmt.Errorf("SHA-256 mismatch for %s (expected %s, got %s)", filepath.Base(req.Dest), expected, shaHex)
 	}
-	if req.VerifyGzip {
-		if err := VerifyGzipFile(tmpPath); err != nil {
-			_ = os.Remove(tmpPath)
-			return DownloadResult{}, fmt.Errorf("invalid gzip archive %s: %w", filepath.Base(req.Dest), err)
-		}
-	}
-	if req.VerifyBzip2 {
-		if err := VerifyBzip2File(tmpPath); err != nil {
-			_ = os.Remove(tmpPath)
-			return DownloadResult{}, fmt.Errorf("invalid bzip2 archive %s: %w", filepath.Base(req.Dest), err)
-		}
-	}
-	if req.VerifyMMDB {
-		if err := VerifyMMDBFile(tmpPath); err != nil {
-			_ = os.Remove(tmpPath)
-			return DownloadResult{}, fmt.Errorf("invalid MMDB file %s: %w", filepath.Base(req.Dest), err)
-		}
+	if err := verifyDownloadedFile(tmpPath, req); err != nil {
+		_ = os.Remove(tmpPath)
+		return DownloadResult{}, err
 	}
 
 	if err := os.Chmod(tmpPath, filePerm); err != nil {
@@ -446,6 +429,46 @@ func downloadFileOnce(ctx context.Context, req DownloadRequest, limit int64, fil
 		SizeBytes: info.Size(),
 		SHA256:    shaHex,
 	}, nil
+}
+
+func writeDownloadStream(dst io.Writer, src io.Reader, ensureGzip bool) (int64, error) {
+	if !ensureGzip {
+		return io.Copy(dst, src)
+	}
+	br := bufio.NewReaderSize(src, streamBufferBytes)
+	head, peekErr := br.Peek(gzipHeaderLen)
+	if peekErr != nil && peekErr != io.EOF {
+		return 0, peekErr
+	}
+	if len(head) == gzipHeaderLen && head[0] == 0x1f && head[1] == 0x8b {
+		return io.Copy(dst, br)
+	}
+	gzw := gzip.NewWriter(dst)
+	written, err := io.Copy(gzw, br)
+	if closeErr := gzw.Close(); err == nil {
+		err = closeErr
+	}
+	return written, err
+}
+
+func verifyDownloadedFile(path string, req DownloadRequest) error {
+	name := filepath.Base(req.Dest)
+	if req.VerifyGzip {
+		if err := VerifyGzipFile(path); err != nil {
+			return fmt.Errorf("invalid gzip archive %s: %w", name, err)
+		}
+	}
+	if req.VerifyBzip2 {
+		if err := VerifyBzip2File(path); err != nil {
+			return fmt.Errorf("invalid bzip2 archive %s: %w", name, err)
+		}
+	}
+	if req.VerifyMMDB {
+		if err := VerifyMMDBFile(path); err != nil {
+			return fmt.Errorf("invalid MMDB file %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 // FetchAssets downloads a preset and/or explicit list of OpenFlare-Data assets into opts.OutDir.
@@ -475,139 +498,190 @@ func FetchAssets(ctx context.Context, opts BatchOptions) (*BatchResult, error) {
 		client = NewHTTPClient(opts.Timeout)
 	}
 
-	var (
-		checksums    map[string]string
-		checksumsErr error
-	)
-	if opts.VerifySHA256 {
-		checksums, checksumsErr = FetchChecksums(ctx, baseURL, DownloadRequest{
-			Client:     client,
-			UserAgent:  opts.UserAgent,
-			Timeout:    opts.Timeout,
-			Retries:    opts.Retries,
-			RetryDelay: opts.RetryDelay,
-		})
-		if checksumsErr != nil {
-			if !opts.KeepExisting {
-				return nil, checksumsErr
-			}
-			// When KeepExisting is enabled (e.g., host installers), allow per-file fallback to existing files.
-			checksums = nil
-		}
+	checksums, checksumsErr, err := fetchBatchChecksums(ctx, baseURL, client, opts)
+	if err != nil {
+		return nil, err
 	}
 
 	result := &BatchResult{}
 	requestedGeoIPSource := strings.ToLower(strings.TrimSpace(opts.GeoIPSource))
-	var (
-		manifest        *Manifest
-		manifestExisted bool
-		prevGeoIPSource string
-	)
-	if opts.WriteManifest {
-		manifest, manifestExisted = LoadManifest(opts.OutDir)
-		prevGeoIPSource = manifest.GeoIPSource
-		if requestedGeoIPSource != "" {
-			manifest.GeoIPSource = requestedGeoIPSource
-		} else if manifest.GeoIPSource == "" {
-			manifest.GeoIPSource = inferGeoIPSourceFromAssets(assets)
-		}
-	}
+	manifest, manifestExisted, prevGeoIPSource := prepareBatchManifest(opts, assets, requestedGeoIPSource)
 
 	nowUnix := time.Now().UTC().Unix()
 	for _, asset := range assets {
-		url := AssetURL(baseURL, asset)
-		expected := ""
-		overridden := false
-		if opts.URLOverrides != nil {
-			if override := strings.TrimSpace(opts.URLOverrides[asset]); override != "" {
-				url = override
-				overridden = true
-			}
+		kept, err := fetchBatchAsset(ctx, baseURL, client, dirPerm, asset, checksums, checksumsErr, opts, manifest, requestedGeoIPSource, nowUnix, result)
+		if kept {
+			continue
 		}
-		if opts.VerifySHA256 && !overridden {
-			if checksums == nil {
-				dest := filepath.Join(opts.OutDir, asset)
-				if opts.KeepExisting && fileExistsNonEmpty(dest) {
-					result.Kept = append(result.Kept, asset)
-					continue
-				}
-				return nil, fmt.Errorf("SHA256SUMS unavailable for %s: %w", asset, checksumsErr)
-			}
-			var ok bool
-			expected, ok = checksums[asset]
-			if !ok {
-				return nil, fmt.Errorf("asset %s not listed in SHA256SUMS", asset)
-			}
-		}
-
-		dest := filepath.Join(opts.OutDir, asset)
-		dlRes, dlErr := DownloadFile(ctx, DownloadRequest{
-			URL:            url,
-			Dest:           dest,
-			UserAgent:      opts.UserAgent,
-			Client:         client,
-			Timeout:        opts.Timeout,
-			MaxBytes:       opts.MaxBytes,
-			Retries:        opts.Retries,
-			RetryDelay:     opts.RetryDelay,
-			ExpectedSHA256: expected,
-			VerifyGzip:     strings.HasSuffix(asset, ".gz"),
-			VerifyMMDB:     opts.VerifyMMDB && strings.HasSuffix(asset, ".mmdb"),
-			KeepExisting:   opts.KeepExisting,
-			MaxAge:         opts.MaxAge,
-			Force:          opts.Force,
-			DirPerm:        dirPerm,
-			FilePerm:       opts.FilePerm,
-		})
-		if dlErr != nil {
-			if opts.AbortOnForbidden && IsHTTPForbiddenError(dlErr) {
-				return result, dlErr
-			}
-			return result, dlErr
-		}
-		switch {
-		case dlRes.Skipped:
-			result.Skipped = append(result.Skipped, asset)
-		case dlRes.KeptExisting:
-			result.Kept = append(result.Kept, asset)
-		default:
-			result.Updated = append(result.Updated, dlRes)
-			if manifest != nil {
-				if meta, ok := LookupAssetMeta(asset); ok {
-					manifest.Datasets[meta.Key] = ManifestEntry{
-						Filename:      asset,
-						SourceURL:     url,
-						License:       meta.License,
-						SHA256:        dlRes.SHA256,
-						SizeBytes:     dlRes.SizeBytes,
-						FetchedAtUnix: nowUnix,
-					}
-					if requestedGeoIPSource == "" && meta.GeoIPSource != "" {
-						manifest.GeoIPSource = meta.GeoIPSource
-					}
-				}
-			}
+		if err != nil {
+			return result, err
 		}
 	}
 
-	if manifest != nil {
-		if manifest.GeoIPSource == "" {
-			manifest.GeoIPSource = "fyralabs"
-		}
-		if len(result.Updated) > 0 || !manifestExisted || manifest.GeoIPSource != prevGeoIPSource {
-			manifest.GeneratedAtUnix = nowUnix
-			filePerm := opts.FilePerm
-			if filePerm == 0 {
-				filePerm = DefaultFilePerm
-			}
-			if err := WriteManifestAtomic(opts.OutDir, manifest, filePerm); err != nil {
-				return result, err
-			}
-		}
-		result.Manifest = manifest
+	if err := finalizeBatchManifest(manifest, manifestExisted, prevGeoIPSource, opts, result, nowUnix); err != nil {
+		return result, err
 	}
-
 	return result, nil
+}
+
+func fetchBatchChecksums(ctx context.Context, baseURL string, client *http.Client, opts BatchOptions) (map[string]string, error, error) {
+	if !opts.VerifySHA256 {
+		return nil, nil, nil
+	}
+	checksums, checksumsErr := FetchChecksums(ctx, baseURL, DownloadRequest{
+		Client:     client,
+		UserAgent:  opts.UserAgent,
+		Timeout:    opts.Timeout,
+		Retries:    opts.Retries,
+		RetryDelay: opts.RetryDelay,
+	})
+	if checksumsErr != nil {
+		if !opts.KeepExisting {
+			return nil, nil, checksumsErr
+		}
+		// When KeepExisting is enabled (e.g., host installers), allow per-file fallback to existing files.
+		return nil, checksumsErr, nil
+	}
+	return checksums, nil, nil
+}
+
+func prepareBatchManifest(opts BatchOptions, assets []string, requestedGeoIPSource string) (*Manifest, bool, string) {
+	if !opts.WriteManifest {
+		return nil, false, ""
+	}
+	manifest, existed := LoadManifest(opts.OutDir)
+	prevSource := manifest.GeoIPSource
+	if requestedGeoIPSource != "" {
+		manifest.GeoIPSource = requestedGeoIPSource
+	} else if manifest.GeoIPSource == "" {
+		manifest.GeoIPSource = inferGeoIPSourceFromAssets(assets)
+	}
+	return manifest, existed, prevSource
+}
+
+func resolveBatchAssetSource(baseURL, asset string, checksums map[string]string, checksumsErr error, opts BatchOptions) (url, expected string, keep bool, err error) {
+	url = AssetURL(baseURL, asset)
+	overridden := false
+	if opts.URLOverrides != nil {
+		if override := strings.TrimSpace(opts.URLOverrides[asset]); override != "" {
+			url = override
+			overridden = true
+		}
+	}
+	if !opts.VerifySHA256 || overridden {
+		return url, "", false, nil
+	}
+	if checksums == nil {
+		dest := filepath.Join(opts.OutDir, asset)
+		if opts.KeepExisting && fileExistsNonEmpty(dest) {
+			return "", "", true, nil
+		}
+		return "", "", false, fmt.Errorf("SHA256SUMS unavailable for %s: %w", asset, checksumsErr)
+	}
+	expected, ok := checksums[asset]
+	if !ok {
+		return "", "", false, fmt.Errorf("asset %s not listed in SHA256SUMS", asset)
+	}
+	return url, expected, false, nil
+}
+
+func fetchBatchAsset(
+	ctx context.Context,
+	baseURL string,
+	client *http.Client,
+	dirPerm os.FileMode,
+	asset string,
+	checksums map[string]string,
+	checksumsErr error,
+	opts BatchOptions,
+	manifest *Manifest,
+	requestedGeoIPSource string,
+	nowUnix int64,
+	result *BatchResult,
+) (bool, error) {
+	url, expected, keep, err := resolveBatchAssetSource(baseURL, asset, checksums, checksumsErr, opts)
+	if err != nil {
+		return false, err
+	}
+	if keep {
+		result.Kept = append(result.Kept, asset)
+		return true, nil
+	}
+
+	dest := filepath.Join(opts.OutDir, asset)
+	dlRes, dlErr := DownloadFile(ctx, DownloadRequest{
+		URL:            url,
+		Dest:           dest,
+		UserAgent:      opts.UserAgent,
+		Client:         client,
+		Timeout:        opts.Timeout,
+		MaxBytes:       opts.MaxBytes,
+		Retries:        opts.Retries,
+		RetryDelay:     opts.RetryDelay,
+		ExpectedSHA256: expected,
+		VerifyGzip:     strings.HasSuffix(asset, ".gz"),
+		VerifyMMDB:     opts.VerifyMMDB && strings.HasSuffix(asset, ".mmdb"),
+		KeepExisting:   opts.KeepExisting,
+		MaxAge:         opts.MaxAge,
+		Force:          opts.Force,
+		DirPerm:        dirPerm,
+		FilePerm:       opts.FilePerm,
+	})
+	if dlErr != nil {
+		return false, dlErr
+	}
+	switch {
+	case dlRes.Skipped:
+		result.Skipped = append(result.Skipped, asset)
+	case dlRes.KeptExisting:
+		result.Kept = append(result.Kept, asset)
+	default:
+		result.Updated = append(result.Updated, dlRes)
+		recordManifestEntry(manifest, asset, url, dlRes, requestedGeoIPSource, nowUnix)
+	}
+	return false, nil
+}
+
+func recordManifestEntry(manifest *Manifest, asset, url string, dlRes DownloadResult, requestedGeoIPSource string, nowUnix int64) {
+	if manifest == nil {
+		return
+	}
+	meta, ok := LookupAssetMeta(asset)
+	if !ok {
+		return
+	}
+	manifest.Datasets[meta.Key] = ManifestEntry{
+		Filename:      asset,
+		SourceURL:     url,
+		License:       meta.License,
+		SHA256:        dlRes.SHA256,
+		SizeBytes:     dlRes.SizeBytes,
+		FetchedAtUnix: nowUnix,
+	}
+	if requestedGeoIPSource == "" && meta.GeoIPSource != "" {
+		manifest.GeoIPSource = meta.GeoIPSource
+	}
+}
+
+func finalizeBatchManifest(manifest *Manifest, manifestExisted bool, prevGeoIPSource string, opts BatchOptions, result *BatchResult, nowUnix int64) error {
+	if manifest == nil {
+		return nil
+	}
+	if manifest.GeoIPSource == "" {
+		manifest.GeoIPSource = geoIPSourceFyralabs
+	}
+	if len(result.Updated) > 0 || !manifestExisted || manifest.GeoIPSource != prevGeoIPSource {
+		manifest.GeneratedAtUnix = nowUnix
+		filePerm := opts.FilePerm
+		if filePerm == 0 {
+			filePerm = DefaultFilePerm
+		}
+		if err := WriteManifestAtomic(opts.OutDir, manifest, filePerm); err != nil {
+			return err
+		}
+	}
+	result.Manifest = manifest
+	return nil
 }
 
 func inferGeoIPSourceFromAssets(assets []string) string {
@@ -744,9 +818,14 @@ func VerifyGzipFile(path string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(io.Discard, gzr); err != nil {
+	written, err := io.Copy(io.Discard, io.LimitReader(gzr, maxGzipVerifyBytes+1))
+	if err != nil {
 		_ = gzr.Close()
 		return err
+	}
+	if written > maxGzipVerifyBytes {
+		_ = gzr.Close()
+		return fmt.Errorf("decompressed gzip archive exceeds %d bytes", maxGzipVerifyBytes)
 	}
 	return gzr.Close()
 }

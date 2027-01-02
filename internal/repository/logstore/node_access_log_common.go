@@ -228,8 +228,9 @@ func buildNodeAccessLogFilterWithDialect(f analyticsmodel.NodeAccessLogFilter, d
 		args = append(args, f.StatusCode)
 	}
 	if f.StatusClass >= 1 && f.StatusClass <= 5 {
+		const httpStatusClassSize = 100
 		parts = append(parts, "status_code >= ? AND status_code < ?")
-		args = append(args, f.StatusClass*100, (f.StatusClass+1)*100)
+		args = append(args, f.StatusClass*httpStatusClassSize, (f.StatusClass+1)*httpStatusClassSize)
 	}
 	parts, args = appendAccessWindow(parts, args, f, d)
 	if len(parts) == 0 {

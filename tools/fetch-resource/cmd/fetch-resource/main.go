@@ -1,6 +1,7 @@
 // Copyright 2026 Arctel.net
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// Command fetch-resource downloads and verifies OpenFlare-Data release assets.
 package main
 
 import (

@@ -203,6 +203,10 @@ func readRequestFilters(c *gin.Context, q *model.OpenFlareAccessLogQuery) error 
 		}
 		q.MatchedRuleID = uint32(id)
 	}
+	return readRequestStatusAndDetailFilters(c, q)
+}
+
+func readRequestStatusAndDetailFilters(c *gin.Context, q *model.OpenFlareAccessLogQuery) error {
 	if raw := c.Query("status_class"); raw != "" {
 		if q.StatusCode != 0 {
 			return newValidationError("status_code and status_class cannot be used together")

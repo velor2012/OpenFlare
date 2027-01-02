@@ -109,8 +109,12 @@ func sortedProfileRanks(counts map[string]int64) []m.ProfileRank {
 }
 
 func aggregateProfileClientBreakdown(rows []profileRawCount) m.ProfileClientBreakdown {
-	osCounts := make(map[string]int64, 6)
-	browserCounts := make(map[string]int64, 8)
+	const (
+		initialOSCountCap      = 6
+		initialBrowserCountCap = 8
+	)
+	osCounts := make(map[string]int64, initialOSCountCap)
+	browserCounts := make(map[string]int64, initialBrowserCountCap)
 	for _, r := range rows {
 		ua := strings.TrimSpace(r.Value)
 		osCounts[m.ParseOSName(ua)] += r.Hits

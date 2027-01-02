@@ -154,36 +154,19 @@ func updateSystemConfig(ctx context.Context, key string, req UpdateSystemConfigR
 
 	var originalDriver objectstore.Driver
 	if key == model.ConfigKeyStorageConfig {
-		var currentCfg objectstore.Config
-		if err := json.Unmarshal([]byte(config.Value), &currentCfg); err == nil {
-			originalDriver = currentCfg.Driver
-		}
-
-		validatedVal, err := validateAndMergeStorageConfig(ctx, req.Value, config.Value)
+		var err error
+		originalDriver, req.Value, err = prepareStorageConfigUpdate(ctx, req.Value, config.Value)
 		if err != nil {
-			logger.WarnF(ctx, "[SystemConfig] Storage configuration validation failed: %v", err)
-			return badRequestError(err.Error())
+			return err
 		}
-		req.Value = validatedVal
 	}
 
 	if err := db.WithinTx(ctx, func(txCtx context.Context) error {
 		if key == model.ConfigKeyServerAddress {
-			locked, err := settings.LockSystemConfigByKey(txCtx, key)
+			var err error
+			config, req.Value, err = applyServerAddressOIDCRule(txCtx, key, req.Value)
 			if err != nil {
 				return err
-			}
-			config = locked
-			hasOIDC, err := cpsite.HasSiteOIDCRoutes(txCtx)
-			if err != nil {
-				return err
-			}
-			if hasOIDC {
-				origin, err := edgeconfig.SiteOIDCOrigin(req.Value)
-				if err != nil {
-					return badRequestError("site_oidc requires an HTTPS server_address without a path")
-				}
-				req.Value = origin
 			}
 		}
 		updates := map[string]any{
@@ -221,6 +204,40 @@ func updateSystemConfig(ctx context.Context, key string, req UpdateSystemConfigR
 		websocket.NotifyAgentConfigChanged(ctx)
 	}
 	return nil
+}
+
+func prepareStorageConfigUpdate(ctx context.Context, nextValue, currentValue string) (objectstore.Driver, string, error) {
+	var currentCfg objectstore.Config
+	var originalDriver objectstore.Driver
+	if err := json.Unmarshal([]byte(currentValue), &currentCfg); err == nil {
+		originalDriver = currentCfg.Driver
+	}
+
+	validatedVal, err := validateAndMergeStorageConfig(ctx, nextValue, currentValue)
+	if err != nil {
+		logger.WarnF(ctx, "[SystemConfig] Storage configuration validation failed: %v", err)
+		return "", "", badRequestError(err.Error())
+	}
+	return originalDriver, validatedVal, nil
+}
+
+func applyServerAddressOIDCRule(txCtx context.Context, key, value string) (model.SystemConfig, string, error) {
+	locked, err := settings.LockSystemConfigByKey(txCtx, key)
+	if err != nil {
+		return model.SystemConfig{}, "", err
+	}
+	hasOIDC, err := cpsite.HasSiteOIDCRoutes(txCtx)
+	if err != nil {
+		return model.SystemConfig{}, "", err
+	}
+	if !hasOIDC {
+		return locked, value, nil
+	}
+	origin, err := edgeconfig.SiteOIDCOrigin(value)
+	if err != nil {
+		return model.SystemConfig{}, "", badRequestError("site_oidc requires an HTTPS server_address without a path")
+	}
+	return locked, origin, nil
 }
 
 func isBooleanConfigValue(value string) bool {

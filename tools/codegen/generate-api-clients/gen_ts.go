@@ -11,6 +11,8 @@ import (
 	"strings"
 )
 
+const tsTypeUnknown = "unknown"
+
 var (
 	tsSafePropRE = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 	pathParamRE  = regexp.MustCompile(`\{([^}]+)\}`)
@@ -80,7 +82,7 @@ func writeTSDefinition(b *strings.Builder, name string, schema *swaggerSchema, n
 		b.WriteString(";\n")
 		return
 	}
-	if schema.Type != "" && schema.Type != "object" {
+	if schema.Type != "" && schema.Type != schemaTypeObject {
 		b.WriteString("export type ")
 		b.WriteString(name)
 		b.WriteString(" = ")
@@ -124,7 +126,7 @@ func writeTSMethod(b *strings.Builder, op collectedOp, prefix string, names map[
 	if methodName == "" {
 		methodName = toCamelCase(op.ID)
 	}
-	returnType := "unknown"
+	returnType := tsTypeUnknown
 	if op.RawResponse {
 		returnType = "Blob"
 	} else if op.Response != nil {
@@ -160,43 +162,40 @@ func writeTSMethod(b *strings.Builder, op collectedOp, prefix string, names map[
 		fmt.Fprintf(b, "  ): Promise<%s> {\n", returnType)
 	}
 
+	writeTSRequestCall(b, op, returnType)
+	if op.RawResponse {
+		b.WriteString("    return response.data;\n")
+	} else {
+		b.WriteString("    return response.data.data;\n")
+	}
+	b.WriteString("  }\n")
+}
+
+func writeTSRequestCall(b *strings.Builder, op collectedOp, returnType string) {
 	urlExpr := tsPathExpr(op.Path)
 	reqConfigExpr := "config"
 	if len(op.QueryParams) > 0 {
 		reqConfigExpr = "{ ...config, params } as InternalAxiosRequestConfig"
 	}
-	lowerMethod := strings.ToLower(op.Method)
+	respType := "ApiResponse<" + returnType + ">"
 	if op.RawResponse {
-		if op.Method == "POST" || op.Method == "PUT" || op.Method == "PATCH" {
-			bodyArg := "undefined"
-			if op.BodyParam != nil {
-				bodyArg = "body"
-			}
-			fmt.Fprintf(b, "    const response = await apiClient.%s<Blob>(\n      %s,\n      %s,\n      %s,\n    );\n", lowerMethod, urlExpr, bodyArg, reqConfigExpr)
-		} else {
-			fmt.Fprintf(b, "    const response = await apiClient.%s<Blob>(\n      %s,\n      %s,\n    );\n", lowerMethod, urlExpr, reqConfigExpr)
-		}
-		b.WriteString("    return response.data;\n")
-		b.WriteString("  }\n")
-		return
+		respType = "Blob"
 	}
-
+	lowerMethod := strings.ToLower(op.Method)
 	if op.Method == "POST" || op.Method == "PUT" || op.Method == "PATCH" {
 		bodyArg := "undefined"
 		if op.BodyParam != nil {
-			bodyArg = "body"
+			bodyArg = paramInBody
 		}
-		fmt.Fprintf(b, "    const response = await apiClient.%s<ApiResponse<%s>>(\n      %s,\n      %s,\n      %s,\n    );\n", lowerMethod, returnType, urlExpr, bodyArg, reqConfigExpr)
-	} else {
-		fmt.Fprintf(b, "    const response = await apiClient.%s<ApiResponse<%s>>(\n      %s,\n      %s,\n    );\n", lowerMethod, returnType, urlExpr, reqConfigExpr)
+		fmt.Fprintf(b, "    const response = await apiClient.%s<%s>(\n      %s,\n      %s,\n      %s,\n    );\n", lowerMethod, respType, urlExpr, bodyArg, reqConfigExpr)
+		return
 	}
-	b.WriteString("    return response.data.data;\n")
-	b.WriteString("  }\n")
+	fmt.Fprintf(b, "    const response = await apiClient.%s<%s>(\n      %s,\n      %s,\n    );\n", lowerMethod, respType, urlExpr, reqConfigExpr)
 }
 
 func tsType(s *swaggerSchema, names map[string]string) string {
 	if s == nil {
-		return "unknown"
+		return tsTypeUnknown
 	}
 	if s.Ref != "" {
 		if defName, ok := refDefName(s.Ref); ok {
@@ -204,7 +203,7 @@ func tsType(s *swaggerSchema, names map[string]string) string {
 				return short
 			}
 		}
-		return "unknown"
+		return tsTypeUnknown
 	}
 	if len(s.Enum) > 0 {
 		return tsEnumUnion(s.Enum)
@@ -217,13 +216,13 @@ func tsType(s *swaggerSchema, names map[string]string) string {
 		return strings.Join(parts, " & ")
 	}
 	switch s.Type {
-	case "string":
-		return "string"
-	case "integer", "number":
-		return "number"
-	case "boolean":
-		return "boolean"
-	case "array":
+	case schemaTypeString:
+		return schemaTypeString
+	case schemaTypeInteger, schemaTypeNumber:
+		return schemaTypeNumber
+	case schemaTypeBoolean:
+		return schemaTypeBoolean
+	case schemaTypeArray:
 		if s.Items == nil {
 			return "unknown[]"
 		}
@@ -232,29 +231,30 @@ func tsType(s *swaggerSchema, names map[string]string) string {
 			return "(" + elem + ")[]"
 		}
 		return elem + "[]"
-	case "object", "":
-		if len(s.Properties) > 0 {
-			keys := sortedKeys(s.Properties)
-			parts := make([]string, 0, len(keys))
-			for _, k := range keys {
-				opt := "?"
-				if isRequired(s, k) {
-					opt = ""
-				}
-				parts = append(parts, fmt.Sprintf("%s%s: %s", tsPropKey(k), opt, tsType(s.Properties[k], names)))
-			}
-			return "{ " + strings.Join(parts, "; ") + " }"
-		}
-		if ap := additionalPropsSchema(s.AdditionalProperties); ap != nil {
-			return fmt.Sprintf("Record<string, %s>", tsType(ap, names))
-		}
-		if bVal, ok := s.AdditionalProperties.(bool); ok && bVal {
-			return "Record<string, unknown>"
-		}
-		return "Record<string, unknown>"
+	case schemaTypeObject, "":
+		return tsObjectType(s, names)
 	default:
-		return "unknown"
+		return tsTypeUnknown
 	}
+}
+
+func tsObjectType(s *swaggerSchema, names map[string]string) string {
+	if len(s.Properties) > 0 {
+		keys := sortedKeys(s.Properties)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			opt := "?"
+			if isRequired(s, k) {
+				opt = ""
+			}
+			parts = append(parts, fmt.Sprintf("%s%s: %s", tsPropKey(k), opt, tsType(s.Properties[k], names)))
+		}
+		return "{ " + strings.Join(parts, "; ") + " }"
+	}
+	if ap := additionalPropsSchema(s.AdditionalProperties); ap != nil {
+		return fmt.Sprintf("Record<string, %s>", tsType(ap, names))
+	}
+	return "Record<string, unknown>"
 }
 
 func tsParamType(p swaggerParam) string {
@@ -265,17 +265,17 @@ func tsParamType(p swaggerParam) string {
 		return tsEnumUnion(p.Enum)
 	}
 	switch p.Type {
-	case "integer", "number":
-		return "number"
-	case "boolean":
-		return "boolean"
-	case "array":
+	case schemaTypeInteger, schemaTypeNumber:
+		return schemaTypeNumber
+	case schemaTypeBoolean:
+		return schemaTypeBoolean
+	case schemaTypeArray:
 		if p.Items != nil {
 			return tsType(p.Items, nil) + "[]"
 		}
 		return "unknown[]"
 	default:
-		return "string"
+		return schemaTypeString
 	}
 }
 
@@ -306,7 +306,7 @@ func tsEnumUnion(values []any) string {
 		case bool:
 			parts = append(parts, strconv.FormatBool(x))
 		default:
-			parts = append(parts, "unknown")
+			parts = append(parts, tsTypeUnknown)
 		}
 	}
 	return strings.Join(parts, " | ")

@@ -13,6 +13,14 @@ import (
 const (
 	responseAnySuffix = "internal_shared_response.Any"
 	refPrefix         = "#/definitions/"
+
+	schemaTypeString  = "string"
+	schemaTypeInteger = "integer"
+	schemaTypeNumber  = "number"
+	schemaTypeBoolean = "boolean"
+	schemaTypeArray   = "array"
+	schemaTypeObject  = "object"
+	paramInBody       = "body"
 )
 
 type swaggerDoc struct {
@@ -124,7 +132,7 @@ func collectOperations(spec swaggerDoc, tag string, excludePaths, rawPaths []str
 					item.QueryParams = append(item.QueryParams, pCopy)
 				case "header":
 					item.Headers = append(item.Headers, pCopy)
-				case "body":
+				case paramInBody:
 					item.BodyParam = &pCopy
 				}
 			}

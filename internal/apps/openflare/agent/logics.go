@@ -256,19 +256,7 @@ func HeartbeatNode(ctx context.Context, authNode *cpnode.OpenFlareNode, payload 
 	if authNode.LastSeenAt != nil {
 		reportedAt = authNode.LastSeenAt.UTC()
 	}
-	factsStored := persistHeartbeatObservability(ctx, authNode, payload, reportedAt)
-	if changed, proofErr := tunnel.VerifyEdgeTunnelReport(ctx, authNode, payload.TunnelIngress, reportedAt); proofErr != nil {
-		logger.ErrorF(ctx, "verify Tunnel ingress attachments for edge %s: %v", authNode.NodeID, proofErr)
-	} else if changed {
-		websocket.NotifyAgentConfigChanged(ctx)
-	}
-	recordComputeMetrics(ctx, authNode, payload.ComputeMetrics, reportedAt)
-	if len(payload.ComputePathObservations) > 0 {
-		obsNode := cpobs.EdgeObservationNode{ID: authNode.ID, OwnerUserID: authNode.OwnerUserID}
-		if obsErr := cpobs.PersistEdgeComputeObservations(ctx, obsNode, payload.ComputePathObservations, reportedAt); obsErr != nil {
-			logger.ErrorF(ctx, "persist compute path observations for edge %s: %v", authNode.NodeID, obsErr)
-		}
-	}
+	factsStored := reportHeartbeatObservability(ctx, authNode, payload, reportedAt)
 
 	settings := buildAgentSettings(ctx, restartEdgeNow)
 	if err := reconcileHeartbeatEdgeUpdate(ctx, authNode, payload, settings); err != nil {
@@ -298,6 +286,23 @@ func HeartbeatNode(ctx context.Context, authNode *cpnode.OpenFlareNode, payload 
 		populateEdgeComputeRouting(ctx, authNode, result)
 	}
 	return result, nil
+}
+
+func reportHeartbeatObservability(ctx context.Context, authNode *cpnode.OpenFlareNode, payload protocol.NodePayload, reportedAt time.Time) bool {
+	factsStored := persistHeartbeatObservability(ctx, authNode, payload, reportedAt)
+	if changed, proofErr := tunnel.VerifyEdgeTunnelReport(ctx, authNode, payload.TunnelIngress, reportedAt); proofErr != nil {
+		logger.ErrorF(ctx, "verify Tunnel ingress attachments for edge %s: %v", authNode.NodeID, proofErr)
+	} else if changed {
+		websocket.NotifyAgentConfigChanged(ctx)
+	}
+	recordComputeMetrics(ctx, authNode, payload.ComputeMetrics, reportedAt)
+	if len(payload.ComputePathObservations) > 0 {
+		obsNode := cpobs.EdgeObservationNode{ID: authNode.ID, OwnerUserID: authNode.OwnerUserID}
+		if obsErr := cpobs.PersistEdgeComputeObservations(ctx, obsNode, payload.ComputePathObservations, reportedAt); obsErr != nil {
+			logger.ErrorF(ctx, "persist compute path observations for edge %s: %v", authNode.NodeID, obsErr)
+		}
+	}
+	return factsStored
 }
 
 func edgeRoutingContextFromNode(n *cpnode.OpenFlareNode) cpnode.EdgeRoutingContext {

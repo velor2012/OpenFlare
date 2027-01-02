@@ -121,13 +121,10 @@ func Encode(snapshotJSON, supportFilesJSON string) (string, error) {
 			capabilities = append(capabilities, pingoraCacheAdvancedCapability)
 			hasCacheAdvanced = true
 		}
-		if route.Enabled && route.CacheEnabled && !hasCacheScope {
-			scope := NormalizeCacheShareScope(route.CacheShareScope)
-			if scope == CacheShareScopePublicPaths || scope == CacheShareScopeEdgeProtected ||
-				len(route.CachePublicPaths) > 0 || len(route.CacheExcludePaths) > 0 {
-				capabilities = append(capabilities, pingoraCacheScopeCapability)
-				hasCacheScope = true
-			}
+		if route.Enabled && route.CacheEnabled && !hasCacheScope &&
+			routeNeedsCacheScopeCapability(route.CacheShareScope, route.CachePublicPaths, route.CacheExcludePaths) {
+			capabilities = append(capabilities, pingoraCacheScopeCapability)
+			hasCacheScope = true
 		}
 		if len(route.Performance) == 0 || hasPerformanceV2 {
 			continue
@@ -136,13 +133,11 @@ func Encode(snapshotJSON, supportFilesJSON string) (string, error) {
 			capabilities = append(capabilities, "site-performance-v1")
 			hasPerformance = true
 		}
-		var policy struct {
-			Rules []json.RawMessage `json:"rules"`
-		}
-		if err := json.Unmarshal(route.Performance, &policy); err != nil {
+		hasV2, err := hasPerformanceRulesV2(route.Performance)
+		if err != nil {
 			return "", err
 		}
-		if len(policy.Rules) > 0 {
+		if hasV2 {
 			capabilities = append(capabilities, "site-performance-v2")
 			hasPerformanceV2 = true
 		}
@@ -153,6 +148,22 @@ func Encode(snapshotJSON, supportFilesJSON string) (string, error) {
 		Snapshot:             raw, Assets: assets,
 	})
 	return string(data), err
+}
+
+func routeNeedsCacheScopeCapability(shareScope string, publicPaths, excludePaths []string) bool {
+	scope := NormalizeCacheShareScope(shareScope)
+	return scope == CacheShareScopePublicPaths || scope == CacheShareScopeEdgeProtected ||
+		len(publicPaths) > 0 || len(excludePaths) > 0
+}
+
+func hasPerformanceRulesV2(raw json.RawMessage) (bool, error) {
+	var policy struct {
+		Rules []json.RawMessage `json:"rules"`
+	}
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		return false, err
+	}
+	return len(policy.Rules) > 0, nil
 }
 
 func decodeRelease(raw json.RawMessage, supportFilesJSON string) (*Document, []SupportFile, error) {

@@ -9,6 +9,8 @@ import (
 	"strings"
 )
 
+const rustTypeJSONValue = "serde_json::Value"
+
 var rustKeywords = map[string]bool{
 	"as": true, "async": true, "await": true, "break": true, "const": true,
 	"continue": true, "crate": true, "dyn": true, "else": true, "enum": true,
@@ -193,7 +195,7 @@ func writeRustFn(b *strings.Builder, op collectedOp, prefix string, names map[st
 		return
 	}
 
-	retType := "serde_json::Value"
+	retType := rustTypeJSONValue
 	if op.Response != nil {
 		retType = rustType(op.Response, names, false, false)
 	}
@@ -239,38 +241,39 @@ func writeRustRequestBuilders(b *strings.Builder, op collectedOp) {
 
 func rustType(s *swaggerSchema, names map[string]string, optional, boxed bool) string {
 	var base string
-	if s == nil {
-		base = "serde_json::Value"
-	} else if s.Ref != "" {
+	switch {
+	case s == nil:
+		base = rustTypeJSONValue
+	case s.Ref != "":
 		if defName, ok := refDefName(s.Ref); ok {
 			if short, ok := names[defName]; ok {
 				base = short
 			} else {
-				base = "serde_json::Value"
+				base = rustTypeJSONValue
 			}
 		} else {
-			base = "serde_json::Value"
+			base = rustTypeJSONValue
 		}
-	} else {
+	default:
 		switch s.Type {
-		case "string":
+		case schemaTypeString:
 			base = "String"
-		case "integer":
+		case schemaTypeInteger:
 			base = "i64"
-		case "number":
+		case schemaTypeNumber:
 			base = "f64"
-		case "boolean":
+		case schemaTypeBoolean:
 			base = "bool"
-		case "array":
+		case schemaTypeArray:
 			base = fmt.Sprintf("Vec<%s>", rustType(s.Items, names, false, false))
-		case "object", "":
+		case schemaTypeObject, "":
 			if ap := additionalPropsSchema(s.AdditionalProperties); ap != nil {
 				base = fmt.Sprintf("BTreeMap<String, %s>", rustType(ap, names, false, false))
 			} else {
-				base = "serde_json::Value"
+				base = rustTypeJSONValue
 			}
 		default:
-			base = "serde_json::Value"
+			base = rustTypeJSONValue
 		}
 	}
 	if boxed {
@@ -284,11 +287,11 @@ func rustType(s *swaggerSchema, names map[string]string, optional, boxed bool) s
 
 func rustParamType(p swaggerParam) string {
 	switch p.Type {
-	case "integer":
+	case schemaTypeInteger:
 		return "i64"
-	case "number":
+	case schemaTypeNumber:
 		return "f64"
-	case "boolean":
+	case schemaTypeBoolean:
 		return "bool"
 	default:
 		return "&str"
@@ -311,7 +314,7 @@ func rustNeedsBTreeMap(spec swaggerDoc, defNames []string, ops []collectedOp) bo
 		if s == nil {
 			return false
 		}
-		if s.Ref == "" && (s.Type == "object" || s.Type == "") && additionalPropsSchema(s.AdditionalProperties) != nil {
+		if s.Ref == "" && (s.Type == schemaTypeObject || s.Type == "") && additionalPropsSchema(s.AdditionalProperties) != nil {
 			return true
 		}
 		if check(s.Items) {
