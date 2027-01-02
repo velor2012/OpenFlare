@@ -62,6 +62,15 @@ const (
 	fleetSegmentOffline     = "offline"
 	fleetSegmentQuarantined = "quarantined"
 	fleetSegmentUntracked   = "untracked"
+
+	obsMetricCPU           = "cpu"
+	obsMetricMemory        = "memory"
+	obsMetricStorage       = "storage"
+	obsMetricLoad          = "load"
+	obsMetricErrorRate     = "error_rate"
+	obsMetricLatency       = "latency"
+	obsLoadWarningPerCore  = 1.0
+	obsLoadCriticalPerCore = 1.5
 )
 
 var (
@@ -1074,6 +1083,123 @@ func buildNodeRPSSparkline(traffic []FleetNodeTraffic, bucketSeconds int64) []fl
 	return out
 }
 
+type nodeMetricSample struct {
+	cpuPct         *float64
+	memPct         *float64
+	storagePct     *float64
+	load5          float64
+	cpuCores       int
+	reqCount       int64
+	successRate    *float64
+	edgeRTT        *float64
+	edgeRTTCount   int64
+	originRTT      *float64
+	originRTTCount int64
+}
+
+type nodeMetricAnomaly struct {
+	metric      string
+	severity    string
+	issueTag    string
+	value       float64
+	sampleCount int64
+	isOrigin    bool
+}
+
+// evaluateNodeMetricAnomalies is the single source of truth for edge node threshold evaluation.
+func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
+	var anomalies []nodeMetricAnomaly
+	resources := []struct {
+		metric   string
+		val      *float64
+		critTag  string
+		warnTag  string
+	}{
+		{obsMetricCPU, sample.cpuPct, "cpu_critical", "cpu_warning"},
+		{obsMetricMemory, sample.memPct, "memory_critical", "memory_warning"},
+		{obsMetricStorage, sample.storagePct, "storage_critical", "storage_warning"},
+	}
+	for _, r := range resources {
+		if r.val == nil {
+			continue
+		}
+		if *r.val >= fleetResourceCriticalPct {
+			anomalies = append(anomalies, nodeMetricAnomaly{
+				metric:   r.metric,
+				severity: fleetHealthCritical,
+				issueTag: r.critTag,
+				value:    *r.val,
+			})
+		} else if *r.val >= fleetResourceWarningPct {
+			anomalies = append(anomalies, nodeMetricAnomaly{
+				metric:   r.metric,
+				severity: fleetHealthWarning,
+				issueTag: r.warnTag,
+				value:    *r.val,
+			})
+		}
+	}
+	if sample.cpuCores > 0 && sample.load5 > 0 {
+		perCore := sample.load5 / float64(sample.cpuCores)
+		switch {
+		case perCore >= obsLoadCriticalPerCore:
+			anomalies = append(anomalies, nodeMetricAnomaly{
+				metric:   obsMetricLoad,
+				severity: fleetHealthCritical,
+				issueTag: "load_critical",
+				value:    perCore,
+			})
+		case perCore >= obsLoadWarningPerCore:
+			anomalies = append(anomalies, nodeMetricAnomaly{
+				metric:   obsMetricLoad,
+				severity: fleetHealthWarning,
+				issueTag: "load_warning",
+				value:    perCore,
+			})
+		}
+	}
+	if sample.reqCount >= fleetMinRequestsForRate && sample.successRate != nil {
+		if *sample.successRate < fleetSuccessRateCritPct {
+			anomalies = append(anomalies, nodeMetricAnomaly{
+				metric:      obsMetricErrorRate,
+				severity:    fleetHealthCritical,
+				issueTag:    "error_rate_critical",
+				value:       *sample.successRate,
+				sampleCount: sample.reqCount,
+			})
+		} else if *sample.successRate < fleetSuccessRateSLOPct {
+			anomalies = append(anomalies, nodeMetricAnomaly{
+				metric:      obsMetricErrorRate,
+				severity:    fleetHealthWarning,
+				issueTag:    "error_rate_warning",
+				value:       *sample.successRate,
+				sampleCount: sample.reqCount,
+			})
+		}
+	}
+	switch {
+	case fleetLatencyHigh(sample.edgeRTT, sample.edgeRTTCount):
+		anomalies = append(anomalies, nodeMetricAnomaly{
+			metric:      obsMetricLatency,
+			severity:    fleetHealthWarning,
+			issueTag:    "latency_high",
+			value:       *sample.edgeRTT,
+			sampleCount: sample.edgeRTTCount,
+			isOrigin:    false,
+		})
+	case fleetLatencyHigh(sample.originRTT, sample.originRTTCount):
+		anomalies = append(anomalies, nodeMetricAnomaly{
+			metric:      obsMetricLatency,
+			severity:    fleetHealthWarning,
+			issueTag:    "latency_high",
+			value:       *sample.originRTT,
+			sampleCount: sample.originRTTCount,
+			isOrigin:    true,
+		})
+	}
+	return anomalies
+}
+
 func classifyFleetNodeHealth(
 	status, edgeStatus string,
 	critAlerts, warnAlerts int,
@@ -1100,34 +1226,24 @@ func classifyFleetNodeHealth(
 	if edgeStatus == edgeStatusUnhealthy {
 		issues = append(issues, "edge_unhealthy")
 	}
-	resources := []struct {
-		val        *float64
-		crit, warn string
-	}{
-		{cpu, "cpu_critical", "cpu_warning"},
-		{mem, "memory_critical", "memory_warning"},
-		{disk, "storage_critical", "storage_warning"},
-	}
-	for _, r := range resources {
-		crit, warn, tag := evalThresholdTag(r.val, r.crit, r.warn)
-		isCrit = isCrit || crit
-		isWarn = isWarn || warn
-		if tag != "" {
-			issues = append(issues, tag)
-		}
-	}
-	if reqCount >= fleetMinRequestsForRate && successRate != nil {
-		if *successRate < fleetSuccessRateCritPct {
+	anomalies := evaluateNodeMetricAnomalies(nodeMetricSample{
+		cpuPct:         cpu,
+		memPct:         mem,
+		storagePct:     disk,
+		reqCount:       reqCount,
+		successRate:    successRate,
+		edgeRTT:        edgeRTT,
+		edgeRTTCount:   edgeRTTCount,
+		originRTT:      originRTT,
+		originRTTCount: originRTTCount,
+	})
+	for _, a := range anomalies {
+		if a.severity == fleetHealthCritical {
 			isCrit = true
-			issues = append(issues, "error_rate_critical")
-		} else if *successRate < fleetSuccessRateSLOPct {
+		} else {
 			isWarn = true
-			issues = append(issues, "error_rate_warning")
 		}
-	}
-	if fleetLatencyHigh(edgeRTT, edgeRTTCount) || fleetLatencyHigh(originRTT, originRTTCount) {
-		isWarn = true
-		issues = append(issues, "latency_high")
+		issues = append(issues, a.issueTag)
 	}
 	if isCrit {
 		return fleetHealthCritical, issues
@@ -1140,19 +1256,6 @@ func classifyFleetNodeHealth(
 
 func fleetLatencyHigh(rtt *float64, count int64) bool {
 	return count >= fleetMinRequestsForRate && rtt != nil && *rtt > fleetLatencyWarnMs
-}
-
-func evalThresholdTag(val *float64, critTag, warnTag string) (bool, bool, string) {
-	if val == nil {
-		return false, false, ""
-	}
-	if *val >= fleetResourceCriticalPct {
-		return true, false, critTag
-	}
-	if *val >= fleetResourceWarningPct {
-		return false, true, warnTag
-	}
-	return false, false, ""
 }
 
 func fleetHealthRank(state string) int {

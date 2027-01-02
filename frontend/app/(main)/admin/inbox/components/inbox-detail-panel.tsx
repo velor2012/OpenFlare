@@ -33,27 +33,37 @@ export interface InboxDetailPanelProps {
 
 export function InboxDetailPanel({ messageId, onBack }: InboxDetailPanelProps) {
   const t = useTranslations('admin.inbox');
+  if (messageId === null) {
+    return (
+      <div className='flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-muted-foreground'>
+        <MailOpen className='size-7' aria-hidden='true' />
+        <p className='text-sm'>{t('selectPrompt')}</p>
+      </div>
+    );
+  }
+  return (
+    <InboxDetailContent key={messageId} messageId={messageId} onBack={onBack} />
+  );
+}
+
+function InboxDetailContent({
+  messageId,
+  onBack,
+}: {
+  messageId: number;
+  onBack: () => void;
+}) {
+  const t = useTranslations('admin.inbox');
   const getSourceLabel = useInboxSourceLabel();
   const queryClient = useQueryClient();
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const autoMarkedIdsRef = useRef<Set<number>>(new Set());
-  const prevMessageIdRef = useRef<number | null>(null);
-  const lastFocusedMessageIdRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (prevMessageIdRef.current !== messageId) {
-      autoMarkedIdsRef.current.clear();
-      prevMessageIdRef.current = messageId;
-    }
-    if (messageId === null) {
-      lastFocusedMessageIdRef.current = null;
-    }
-  }, [messageId]);
+  const hasAutoMarkedRef = useRef(false);
+  const hasFocusedRef = useRef(false);
 
   const detailQuery = useQuery({
     queryKey: [...INBOX_DETAIL_QUERY_KEY, messageId],
-    queryFn: () => InboxService.getMessage(messageId as number),
-    enabled: messageId !== null && messageId > 0,
+    queryFn: () => InboxService.getMessage(messageId),
+    enabled: messageId > 0,
     retry: false,
   });
 
@@ -86,29 +96,20 @@ export function InboxDetailPanel({ messageId, onBack }: InboxDetailPanelProps) {
 
   const detail: InboxMessage | undefined = detailQuery.data;
 
-  // Automatically mark a newly opened unread message as read once per selection.
-  // Keeping the ID in autoMarkedIdsRef ensures manually toggling back to unread
-  // does not immediately re-mark it as read.
+  // Automatically mark a newly opened unread message as read once per mount.
+  // Because this component is keyed by messageId, manually toggling back to
+  // unread keeps hasAutoMarkedRef true for the current selection.
   const mutateReadState = updateReadStateMutation.mutate;
   useEffect(() => {
     if (!detail || detail.id !== messageId) return;
-    if (lastFocusedMessageIdRef.current !== detail.id) {
-      lastFocusedMessageIdRef.current = detail.id;
+    if (!hasFocusedRef.current) {
+      hasFocusedRef.current = true;
       titleRef.current?.focus({ preventScroll: true });
     }
-    if (detail.read || autoMarkedIdsRef.current.has(detail.id)) return;
-    autoMarkedIdsRef.current.add(detail.id);
+    if (detail.read || hasAutoMarkedRef.current) return;
+    hasAutoMarkedRef.current = true;
     mutateReadState({ id: detail.id, read: true, silent: true });
   }, [detail, messageId, mutateReadState]);
-
-  if (messageId === null) {
-    return (
-      <div className='flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-muted-foreground'>
-        <MailOpen className='size-7' aria-hidden='true' />
-        <p className='text-sm'>{t('selectPrompt')}</p>
-      </div>
-    );
-  }
 
   if (detailQuery.isLoading) {
     return (

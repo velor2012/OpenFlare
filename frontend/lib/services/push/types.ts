@@ -133,6 +133,7 @@ export interface ChannelDefinition {
   type: string;
   name: string;
   description: string;
+  target_mode?: string;
   fields: ChannelFieldDef[];
 }
 
@@ -144,6 +145,7 @@ export interface InboxForwardingChannel {
   enabled: boolean;
   target_required: boolean;
   has_default_target: boolean;
+  target_editable: boolean;
 }
 
 export interface InboxForwardingRoute {
@@ -155,6 +157,7 @@ export interface InboxForwardingRoute {
   channel_missing: boolean;
   target_required: boolean;
   has_default_target: boolean;
+  target_editable: boolean;
   min_priority: 'P0' | 'P1' | 'P2' | 'P3';
   targets: string[];
 }

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -50,9 +51,6 @@ func TestSystemCleanupHandler_Execute(t *testing.T) {
 	objectstore.ResetCache()
 
 	ctx := context.Background()
-	err := db.DB(ctx).AutoMigrate(&model.PushHistory{}, &model.OpenFlareHealthEvent{})
-	require.NoError(t, err)
-
 	now := time.Now()
 	twoHoursAgo := now.Add(-2 * time.Hour)
 
@@ -87,19 +85,6 @@ func TestSystemCleanupHandler_Execute(t *testing.T) {
 		require.NoError(t, applyUploadStatsAdd(ctx, r))
 	}
 
-	oldPush := &model.PushHistory{
-		EventKey: "admin_login", Channel: "email", Target: "admin@test.com",
-		Title: "Old Login", Content: "Old Content", Level: "INFO", Status: "success",
-		CreatedAt: now.AddDate(0, 0, -10),
-	}
-	newPush := &model.PushHistory{
-		EventKey: "admin_login", Channel: "lark", Target: "http://webhook.com",
-		Title: "New Login", Content: "New Content", Level: "INFO", Status: "success",
-		CreatedAt: now,
-	}
-	require.NoError(t, db.DB(ctx).Create(oldPush).Error)
-	require.NoError(t, db.DB(ctx).Create(newPush).Error)
-
 	oldTaskLog := &model.TaskExecution{
 		TaskID: "old_low_frequency_task_log", TaskType: "low:frequency", TaskName: "低频任务",
 		Status: model.TaskExecutionStatusSucceeded, CreatedAt: now.AddDate(0, 0, -31),
@@ -107,30 +92,26 @@ func TestSystemCleanupHandler_Execute(t *testing.T) {
 	}
 	require.NoError(t, task.CreateTaskExecution(ctx, oldTaskLog))
 
-	oldResolvedAt := now.UTC().AddDate(0, 0, -8)
-	recentResolvedAt := now.UTC().AddDate(0, 0, -2)
-	healthEvents := []*model.OpenFlareHealthEvent{
-		{
-			NodeID: "n1", EventType: "expired_resolved", Severity: "warning", Status: "resolved",
-			FirstTriggeredAt: oldResolvedAt, LastTriggeredAt: oldResolvedAt, ReportedAt: oldResolvedAt, ResolvedAt: &oldResolvedAt,
-		},
-		{
-			NodeID: "n1", EventType: "recent_resolved", Severity: "warning", Status: "resolved",
-			FirstTriggeredAt: recentResolvedAt, LastTriggeredAt: recentResolvedAt, ReportedAt: recentResolvedAt, ResolvedAt: &recentResolvedAt,
-		},
-		{
-			NodeID: "n1", EventType: "old_active", Severity: "critical", Status: "active",
-			FirstTriggeredAt: oldResolvedAt, LastTriggeredAt: oldResolvedAt, ReportedAt: oldResolvedAt,
-		},
-	}
-	for _, ev := range healthEvents {
-		require.NoError(t, db.DB(ctx).Create(ev).Error)
-	}
+	var cleanerOrder []string
+	RegisterDomainCleaner("a-failing-cleaner", func(context.Context, time.Time) (string, error) {
+		cleanerOrder = append(cleanerOrder, "a-failing")
+		return "", errors.New("boom")
+	})
+	RegisterDomainCleaner("b-ok-cleaner", func(context.Context, time.Time) (string, error) {
+		cleanerOrder = append(cleanerOrder, "b-ok")
+		return "3 domain records", nil
+	})
+	t.Cleanup(func() {
+		RegisterDomainCleaner("a-failing-cleaner", nil)
+		RegisterDomainCleaner("b-ok-cleaner", nil)
+	})
 
 	handler := &SystemCleanupHandler{}
 	result, err := handler.Execute(ctx, nil)
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	assert.Contains(t, result.Message, "3 domain records")
+	assert.Equal(t, []string{"a-failing", "b-ok"}, cleanerOrder)
 
 	var pendingCount, deletedCount, usedCount int64
 	db.DB(ctx).Model(&model.Upload{}).Where("status = ?", model.UploadStatusPending).Count(&pendingCount)
@@ -159,21 +140,9 @@ func TestSystemCleanupHandler_Execute(t *testing.T) {
 	assert.Equal(t, totalStats.FileSize, statsAfterSecondRun.FileSize)
 	assert.Equal(t, 0, deleteCount)
 
-	var pushCount int64
-	db.DB(ctx).Model(&model.PushHistory{}).Count(&pushCount)
-	assert.Equal(t, int64(1), pushCount)
-
-	var remainingPush model.PushHistory
-	require.NoError(t, db.DB(ctx).First(&remainingPush).Error)
-	assert.Equal(t, "New Login", remainingPush.Title)
-
 	var taskLogCount int64
 	require.NoError(t, db.DB(ctx).Model(&model.TaskExecution{}).Where("task_id = ?", "old_low_frequency_task_log").Count(&taskLogCount).Error)
 	assert.Equal(t, int64(0), taskLogCount)
-
-	var remainingHealthEvents []string
-	require.NoError(t, db.DB(ctx).Model(&model.OpenFlareHealthEvent{}).Order("event_type asc").Pluck("event_type", &remainingHealthEvents).Error)
-	assert.Equal(t, []string{"old_active", "recent_resolved"}, remainingHealthEvents)
 }
 
 func TestSystemCleanupRunsRetiredPackageCleanersBeforeObjectSweep(t *testing.T) {

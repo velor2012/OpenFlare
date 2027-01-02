@@ -28,9 +28,10 @@ var SendNotificationMeta = task.TaskMeta{
 	Name:         "Send notification",
 	Description:  "Dispatch system notifications asynchronously across multiple channels",
 	SupportsTime: false,
-	MaxRetry:     task.DefaultMaxRetry,
-	Queue:        task.QueueDefault,
-	Retryable:    true,
+	MaxRetry:             task.DefaultMaxRetry,
+	Queue:                task.QueueDefault,
+	Retryable:            true,
+	SuppressFailureInbox: true,
 	Params: []task.TaskParam{
 		{
 			Name:        "event_key",

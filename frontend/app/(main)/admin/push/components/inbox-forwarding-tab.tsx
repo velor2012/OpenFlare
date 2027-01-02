@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Info, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -44,6 +44,7 @@ interface DraftRouteRow {
   channelMissing: boolean;
   targetRequired: boolean;
   hasDefaultTarget: boolean;
+  targetEditable: boolean;
   selected: boolean;
   minPriority: InboxPriority;
   targetText: string;
@@ -70,6 +71,7 @@ function buildDraft(policy: InboxForwardingPolicy): ForwardingDraft {
       channelMissing: false,
       targetRequired: ch.target_required,
       hasDefaultTarget: ch.has_default_target,
+      targetEditable: ch.target_editable,
       selected: Boolean(saved),
       minPriority: saved?.min_priority ?? 'P1',
       targetText: saved?.targets?.join(', ') ?? '',
@@ -87,6 +89,7 @@ function buildDraft(policy: InboxForwardingPolicy): ForwardingDraft {
       channelMissing: route.channel_missing,
       targetRequired: route.target_required,
       hasDefaultTarget: route.has_default_target,
+      targetEditable: route.target_editable,
       selected: true,
       minPriority: route.min_priority,
       targetText: route.targets.join(', '),
@@ -103,14 +106,6 @@ function parseTargets(raw: string): string[] {
     .filter(Boolean);
 }
 
-function isTargetEditable(row: DraftRouteRow): boolean {
-  return (
-    row.targetRequired ||
-    row.channelType === 'email' ||
-    row.channelType === 'telegram'
-  );
-}
-
 function serializeDraft(draft: ForwardingDraft): string {
   return JSON.stringify({
     enabled: draft.enabled,
@@ -119,7 +114,7 @@ function serializeDraft(draft: ForwardingDraft): string {
       .map((r) => ({
         channel_id: r.channelId,
         min_priority: r.minPriority,
-        targets: isTargetEditable(r) ? parseTargets(r.targetText) : [],
+        targets: r.targetEditable ? parseTargets(r.targetText) : [],
       })),
   });
 }
@@ -135,43 +130,30 @@ export function InboxForwardingTab() {
     refetchOnWindowFocus: false,
   });
 
-  const [draft, setDraft] = useState<ForwardingDraft | null>(null);
-  const [baselineKey, setBaselineKey] = useState('');
+  const serverDraft = useMemo(
+    () => (policyQuery.data ? buildDraft(policyQuery.data) : null),
+    [policyQuery.data],
+  );
+  const serverKey = useMemo(
+    () => (serverDraft ? serializeDraft(serverDraft) : ''),
+    [serverDraft],
+  );
+
+  // editedDraft holds local changes as an overlay over serverDraft so background
+  // refetches never clobber unsaved edits and discarding simply clears the overlay.
+  const [editedDraft, setEditedDraft] = useState<ForwardingDraft | null>(null);
   const [previewPriority, setPreviewPriority] = useState<InboxPriority>('P1');
   const [validationError, setValidationError] = useState('');
 
-  const draftDirtyRef = useRef(false);
-  const currentKey = useMemo(
-    () => (draft ? serializeDraft(draft) : ''),
-    [draft],
-  );
-  const isDirty = Boolean(draft) && currentKey !== baselineKey;
-  draftDirtyRef.current = isDirty;
-
-  // Only hydrate draft from server data initially or when there are no unsaved edits,
-  // preventing background refetches from overwriting user changes.
-  useEffect(() => {
-    if (!policyQuery.data) return;
-    const nextDraft = buildDraft(policyQuery.data);
-    const nextKey = serializeDraft(nextDraft);
-    if (draftDirtyRef.current) return;
-    setDraft((prev) => {
-      if (prev && serializeDraft(prev) === nextKey) return prev;
-      return nextDraft;
-    });
-    setBaselineKey(nextKey);
-    setValidationError('');
-  }, [policyQuery.data]);
+  const draft = editedDraft ?? serverDraft;
+  const isDirty = editedDraft !== null;
 
   const saveMutation = useMutation({
     mutationFn: (payload: UpdateInboxForwardingRequest) =>
       PushService.updateInboxForwarding(payload),
     onSuccess: (updated) => {
       queryClient.setQueryData(['admin', 'push-inbox-forwarding'], updated);
-      const nextDraft = buildDraft(updated);
-      const nextKey = serializeDraft(nextDraft);
-      setDraft(nextDraft);
-      setBaselineKey(nextKey);
+      setEditedDraft(null);
       setValidationError('');
       toast.success(t('saveSuccess'));
     },
@@ -215,25 +197,29 @@ export function InboxForwardingTab() {
     );
   }
 
-  const updateRow = (channelId: number, patch: Partial<DraftRouteRow>) => {
+  const applyDraftChange = (
+    updater: (base: ForwardingDraft) => ForwardingDraft,
+  ) => {
     setValidationError('');
-    setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            rows: prev.rows.map((row) =>
-              row.channelId === channelId ? { ...row, ...patch } : row,
-            ),
-          }
-        : prev,
-    );
+    setEditedDraft((prev) => {
+      const base = prev ?? serverDraft;
+      if (!base) return null;
+      const next = updater(base);
+      return serializeDraft(next) === serverKey ? null : next;
+    });
+  };
+
+  const updateRow = (channelId: number, patch: Partial<DraftRouteRow>) => {
+    applyDraftChange((base) => ({
+      ...base,
+      rows: base.rows.map((row) =>
+        row.channelId === channelId ? { ...row, ...patch } : row,
+      ),
+    }));
   };
 
   const handleDiscard = () => {
-    if (!policyQuery.data) return;
-    const nextDraft = buildDraft(policyQuery.data);
-    setDraft(nextDraft);
-    setBaselineKey(serializeDraft(nextDraft));
+    setEditedDraft(null);
     setValidationError('');
   };
 
@@ -264,7 +250,7 @@ export function InboxForwardingTab() {
       routes: selectedRows.map((r) => ({
         channel_id: r.channelId,
         min_priority: r.minPriority,
-        targets: isTargetEditable(r) ? parseTargets(r.targetText) : [],
+        targets: r.targetEditable ? parseTargets(r.targetText) : [],
       })),
     });
   };
@@ -284,8 +270,7 @@ export function InboxForwardingTab() {
             aria-label={t('enableLabel')}
             checked={draft.enabled}
             onCheckedChange={(checked) => {
-              setValidationError('');
-              setDraft((prev) => (prev ? { ...prev, enabled: checked } : prev));
+              applyDraftChange((base) => ({ ...base, enabled: checked }));
             }}
           />
         </div>
@@ -314,7 +299,7 @@ export function InboxForwardingTab() {
                   0,
                   INBOX_PRIORITY_RANK[row.minPriority] + 1,
                 );
-                const editableTarget = isTargetEditable(row);
+                const editableTarget = row.targetEditable;
                 return (
                   <div
                     key={row.channelId}

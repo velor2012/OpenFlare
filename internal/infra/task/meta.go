@@ -32,9 +32,11 @@ type TaskMeta struct {
 	MaxRetry     int           `json:"max_retry"`
 	Queue        string        `json:"queue"`
 	Retryable    bool          `json:"retryable"` // 是否支持手动重试
-	Timeout      time.Duration `json:"-"`         // 零值使用 Asynq 默认执行时限
-	InternalOnly bool          `json:"-"`         // 是否仅允许内部业务入口调度
-	Params       []TaskParam   `json:"params,omitempty"`
+	Timeout              time.Duration `json:"-"`         // 零值使用 Asynq 默认执行时限
+	InternalOnly         bool          `json:"-"`         // 是否仅允许内部业务入口调度
+	Critical             bool          `json:"-"`         // 最终失败时是否按 P1（严重）级别发送站内信
+	SuppressFailureInbox bool          `json:"-"`         // 是否跳过最终失败的站内信告警（防止循环告警）
+	Params               []TaskParam   `json:"params,omitempty"`
 }
 
 var (

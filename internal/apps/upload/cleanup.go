@@ -9,13 +9,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
-	"github.com/Rain-kl/OpenFlare/internal/apps/admin/push"
 	"github.com/Rain-kl/OpenFlare/internal/apps/upload/internal/store"
-	cpinbox "github.com/Rain-kl/OpenFlare/internal/controlplane/inbox"
-	cpobs "github.com/Rain-kl/OpenFlare/internal/controlplane/observability"
 
 	"gorm.io/gorm"
 
@@ -33,17 +31,59 @@ const (
 	TaskTypeSystemCleanup = "system_cleanup"
 
 	pendingUploadRetentionAge      = time.Hour
-	notificationHistoryRetainDays  = -7
-	healthEventRetainDays          = -7
-	inboxMessageRetainDays         = -90
-	inboxCleanupBatchSize          = 500
 	pendingUploadCleanupBatchLimit = 100
 )
+
+// DomainCleanupFunc cleans expired records for an external domain and returns a summary fragment.
+type DomainCleanupFunc func(ctx context.Context, now time.Time) (summary string, err error)
 
 var (
 	retiredPackageCleanersMu sync.RWMutex
 	retiredPackageCleaners   = make(map[string]func(ctx context.Context, now time.Time) error)
+
+	domainCleanersMu sync.RWMutex
+	domainCleaners   = make(map[string]DomainCleanupFunc)
 )
+
+// RegisterDomainCleaner registers or clears a named domain cleanup hook run during system cleanup.
+func RegisterDomainCleaner(name string, fn DomainCleanupFunc) {
+	domainCleanersMu.Lock()
+	defer domainCleanersMu.Unlock()
+	if fn == nil {
+		delete(domainCleaners, name)
+		return
+	}
+	domainCleaners[name] = fn
+}
+
+func runDomainCleaners(ctx context.Context, now time.Time) []string {
+	domainCleanersMu.RLock()
+	names := slices.Sorted(maps.Keys(domainCleaners))
+	cleaners := make([]struct {
+		name string
+		fn   DomainCleanupFunc
+	}, 0, len(names))
+	for _, name := range names {
+		cleaners = append(cleaners, struct {
+			name string
+			fn   DomainCleanupFunc
+		}{name: name, fn: domainCleaners[name]})
+	}
+	domainCleanersMu.RUnlock()
+
+	summaries := make([]string, 0, len(cleaners))
+	for _, cleaner := range cleaners {
+		summary, err := cleaner.fn(ctx, now)
+		if err != nil {
+			logger.ErrorF(ctx, "System cleanup domain cleaner %q failed: %v", cleaner.name, err)
+			continue
+		}
+		if summary = strings.TrimSpace(summary); summary != "" {
+			summaries = append(summaries, summary)
+		}
+	}
+	return summaries
+}
 
 // RegisterRetiredPackageCleaner registers or clears a named domain package cleaner run before object deletion.
 func RegisterRetiredPackageCleaner(name string, fn func(ctx context.Context, now time.Time) error) {
@@ -101,22 +141,17 @@ func (h *SystemCleanupHandler) Execute(ctx context.Context, _ []byte) (*task.Tas
 	if err != nil {
 		return nil, err
 	}
-	pushHistoryCount := cleanupNotificationHistory(ctx)
-	healthEventCount := cleanupHealthEvents(ctx)
-	inboxDeletedCount := cleanupInboxMessages(ctx)
+	now := time.Now().UTC()
+	domainSummaries := runDomainCleaners(ctx, now)
 	taskLogStats := cleanupLogs(ctx)
 
-	msg := fmt.Sprintf("System cleanup completed. Removed %d/%d unused uploads, %d notification audit records, %d resolved health events, %d inbox messages and %d task execution logs.",
-		totalDeleted,
-		totalProcessed,
-		pushHistoryCount,
-		healthEventCount,
-		inboxDeletedCount,
-		taskLogStats.HighFrequencyDeleted+taskLogStats.LowFrequencyDeleted,
-	)
+	parts := []string{fmt.Sprintf("%d/%d unused uploads", totalDeleted, totalProcessed)}
+	parts = append(parts, domainSummaries...)
+	parts = append(parts, fmt.Sprintf("%d task execution logs", taskLogStats.HighFrequencyDeleted+taskLogStats.LowFrequencyDeleted))
+	msg := fmt.Sprintf("System cleanup completed. Removed %s.", strings.Join(parts, ", "))
 	task.AppendLog(ctx, "%s", msg)
 	if err := errors.Join(
-		runRetiredPackageCleaners(ctx, time.Now().UTC()),
+		runRetiredPackageCleaners(ctx, now),
 		cleanupRetiredManagedObjects(ctx),
 	); err != nil {
 		return nil, err
@@ -192,57 +227,6 @@ func cleanupPendingUploads(ctx context.Context) (totalProcessed, totalDeleted in
 			}
 		}
 	}
-}
-
-func cleanupNotificationHistory(ctx context.Context) int64 {
-	task.AppendLog(ctx, "Cleaning up notification audit history; retaining the last 7 days...")
-	cutoff := time.Now().AddDate(0, 0, notificationHistoryRetainDays)
-	pushHistoryCount, err := push.CountPushHistoriesCreatedBefore(ctx, cutoff)
-	switch {
-	case err != nil:
-		task.AppendLog(ctx, "Failed to count notification history for cleanup: %v", err)
-	case pushHistoryCount == 0:
-		task.AppendLog(ctx, "No notification history requires cleanup (cutoff: %s)", cutoff.Format("2006-01-02 15:04:05"))
-	default:
-		if _, delErr := push.DeletePushHistoriesCreatedBefore(ctx, cutoff); delErr != nil {
-			task.AppendLog(ctx, "Failed to delete notification history: %v", delErr)
-		} else {
-			task.AppendLog(ctx, "Deleted %d notification history records (cutoff: %s)", pushHistoryCount, cutoff.Format("2006-01-02 15:04:05"))
-		}
-	}
-	return pushHistoryCount
-}
-
-func cleanupHealthEvents(ctx context.Context) int64 {
-	task.AppendLog(ctx, "Cleaning up resolved health events; retaining the last 7 days...")
-	cutoff := time.Now().UTC().AddDate(0, 0, healthEventRetainDays)
-	deleted, err := cpobs.DeleteResolvedHealthEventsBefore(ctx, cutoff)
-	switch {
-	case err != nil:
-		logger.ErrorF(ctx, "Failed to clean up health events: %v", err)
-		task.AppendLog(ctx, "Failed to clean up health events: %v", err)
-	case deleted == 0:
-		task.AppendLog(ctx, "No expired health events require cleanup (cutoff: %s)", cutoff.Format("2006-01-02 15:04:05"))
-	default:
-		task.AppendLog(ctx, "Deleted %d resolved health events (cutoff: %s)", deleted, cutoff.Format("2006-01-02 15:04:05"))
-	}
-	return deleted
-}
-
-func cleanupInboxMessages(ctx context.Context) int64 {
-	task.AppendLog(ctx, "Cleaning up expired inbox messages; retaining the last 90 days...")
-	cutoff := time.Now().UTC().AddDate(0, 0, inboxMessageRetainDays)
-	deleted, err := cpinbox.CleanupExpired(ctx, cutoff, inboxCleanupBatchSize)
-	switch {
-	case err != nil:
-		logger.ErrorF(ctx, "Failed to clean up inbox messages: %v", err)
-		task.AppendLog(ctx, "Failed to clean up inbox messages: %v", err)
-	case deleted == 0:
-		task.AppendLog(ctx, "No expired inbox messages require cleanup (cutoff: %s)", cutoff.Format("2006-01-02 15:04:05"))
-	default:
-		task.AppendLog(ctx, "Deleted %d expired inbox messages (cutoff: %s)", deleted, cutoff.Format("2006-01-02 15:04:05"))
-	}
-	return deleted
 }
 
 func cleanupLogs(ctx context.Context) model.TaskExecutionCleanupStats {

@@ -52,6 +52,7 @@ var FailoverCheckMeta = task.TaskMeta{
 	Queue:        task.QueueDefault,
 	Retryable:    true,
 	InternalOnly: true,
+	Critical:     true,
 }
 
 // SyncMemberMeta describes one-member reconciliation (admin-dispatchable).

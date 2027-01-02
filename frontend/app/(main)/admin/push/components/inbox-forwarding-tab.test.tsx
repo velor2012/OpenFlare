@@ -23,6 +23,7 @@ const basePolicy: InboxForwardingPolicy = {
       channel_missing: true,
       target_required: false,
       has_default_target: true,
+      target_editable: false,
       min_priority: 'P1',
       targets: [],
     },
@@ -36,6 +37,7 @@ const basePolicy: InboxForwardingPolicy = {
       enabled: true,
       target_required: false,
       has_default_target: true,
+      target_editable: false,
     },
     {
       id: 2,
@@ -45,6 +47,7 @@ const basePolicy: InboxForwardingPolicy = {
       enabled: true,
       target_required: true,
       has_default_target: false,
+      target_editable: true,
     },
   ],
 };
@@ -112,6 +115,36 @@ describe('InboxForwardingTab', () => {
 
     expect(screen.getByTestId('inbox-forwarding-enable')).toBeChecked();
     expect(screen.getByTestId('inbox-forwarding-save')).toBeEnabled();
+
+    // Reverting edits back to server state clears the dirty overlay.
+    fireEvent.click(screen.getByTestId('forwarding-channel-check-1'));
+    fireEvent.click(screen.getByTestId('inbox-forwarding-enable'));
+    expect(screen.getByTestId('inbox-forwarding-save')).toBeDisabled();
+  });
+
+  it('renders target input from target_editable metadata regardless of channel type', async () => {
+    vi.spyOn(PushService, 'getInboxForwarding').mockResolvedValue({
+      enabled: true,
+      routes: [],
+      channels: [
+        {
+          id: 7,
+          name: 'custom_pager',
+          description: 'Custom targetable channel',
+          type: 'pager_custom',
+          enabled: true,
+          target_required: false,
+          has_default_target: true,
+          target_editable: true,
+        },
+      ],
+    });
+
+    renderTab();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('forwarding-target-7')).toBeInTheDocument(),
+    );
   });
 
   it('validates unavailable routes, updates preview, and saves valid policy', async () => {
@@ -130,6 +163,7 @@ describe('InboxForwardingTab', () => {
           channel_missing: false,
           target_required: r.channel_id === 2,
           has_default_target: r.channel_id === 1,
+          target_editable: r.channel_id === 2,
           min_priority: r.min_priority,
           targets: r.targets,
         })),

@@ -44,9 +44,13 @@ func TestInboxForwardingValidationAndHidesCredentials(t *testing.T) {
 
 	larkCh := &model.PushChannel{Name: "lark_ops", Type: "lark", URL: "https://open.feishu.cn/secret", Token: "lark-secret-token", Other: "{}", Enabled: true}
 	emailCh := &model.PushChannel{Name: "email_ops", Type: "email", URL: "smtp.example.com:587", Token: "smtp-user", Other: "smtp-pass", Enabled: true}
+	tgWithDefault := &model.PushChannel{Name: "tg_default", Type: "telegram", Token: "tg-token-1", Other: "-100123456", Enabled: true}
+	tgNoDefault := &model.PushChannel{Name: "tg_custom", Type: "telegram", Token: "tg-token-2", Other: "", Enabled: true}
 	disabledCh := &model.PushChannel{Name: "webhook_off", Type: "custom", URL: "https://example.com/hook", Other: `{"text":"$content"}`, Enabled: false}
 	require.NoError(t, conn.Create(larkCh).Error)
 	require.NoError(t, conn.Create(emailCh).Error)
+	require.NoError(t, conn.Create(tgWithDefault).Error)
+	require.NoError(t, conn.Create(tgNoDefault).Error)
 	require.NoError(t, conn.Create(disabledCh).Error)
 	require.NoError(t, conn.Model(disabledCh).Update("enabled", false).Error)
 
@@ -58,13 +62,33 @@ func TestInboxForwardingValidationAndHidesCredentials(t *testing.T) {
 
 	r := newForwardingTestRouter()
 
-	// GET hides credentials.
+	// GET hides credentials and exposes unified target capabilities.
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/push/inbox-forwarding", nil))
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.NotContains(t, w.Body.String(), "lark-secret-token")
 	assert.NotContains(t, w.Body.String(), "smtp-pass")
 	assert.NotContains(t, w.Body.String(), "https://open.feishu.cn/secret")
+
+	var initialResp struct {
+		Data InboxForwardingPolicyView `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &initialResp))
+	chByName := make(map[string]InboxForwardingChannelView, len(initialResp.Data.Channels))
+	for _, ch := range initialResp.Data.Channels {
+		chByName[ch.Name] = ch
+	}
+	assert.False(t, chByName["lark_ops"].TargetEditable)
+	assert.False(t, chByName["lark_ops"].TargetRequired)
+	assert.False(t, chByName["webhook_off"].TargetEditable)
+	assert.True(t, chByName["email_ops"].TargetEditable)
+	assert.True(t, chByName["email_ops"].TargetRequired)
+	assert.True(t, chByName["tg_default"].TargetEditable)
+	assert.True(t, chByName["tg_default"].HasDefaultTarget)
+	assert.False(t, chByName["tg_default"].TargetRequired)
+	assert.True(t, chByName["tg_custom"].TargetEditable)
+	assert.False(t, chByName["tg_custom"].HasDefaultTarget)
+	assert.True(t, chByName["tg_custom"].TargetRequired)
 
 	putJSON := func(body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -111,6 +135,7 @@ func TestInboxForwardingValidationAndHidesCredentials(t *testing.T) {
 	assert.Equal(t, "email_ops", resp.Data.Routes[0].ChannelName)
 	assert.Equal(t, "email", resp.Data.Routes[0].ChannelType)
 	assert.True(t, resp.Data.Routes[0].TargetRequired)
+	assert.True(t, resp.Data.Routes[0].TargetEditable)
 }
 
 func TestInboxForwardingPriorityMatrixAndReplay(t *testing.T) {

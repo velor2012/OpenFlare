@@ -326,6 +326,30 @@ func TestUpdateSystemConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("reject protected inbox forwarding policy key on create and update", func(t *testing.T) {
+		createBody, _ := json.Marshal(CreateSystemConfigRequest{
+			Key:   model.ConfigKeyPushInboxForwardingPolicy,
+			Value: `{"enabled":false,"routes":[]}`,
+			Type:  "system",
+		})
+		reqCreate, _ := http.NewRequest("POST", "/api/v1/admin/system-configs", bytes.NewBuffer(createBody))
+		reqCreate.Header.Set("Content-Type", "application/json")
+		wCreate := httptest.NewRecorder()
+		router.ServeHTTP(wCreate, reqCreate)
+		if wCreate.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 creating protected inbox forwarding policy key, got %d", wCreate.Code)
+		}
+
+		updateBody, _ := json.Marshal(UpdateSystemConfigRequest{Value: `{"enabled":true,"routes":[]}`})
+		reqUpdate, _ := http.NewRequest("PUT", "/api/v1/admin/system-configs/"+model.ConfigKeyPushInboxForwardingPolicy, bytes.NewBuffer(updateBody))
+		reqUpdate.Header.Set("Content-Type", "application/json")
+		wUpdate := httptest.NewRecorder()
+		router.ServeHTTP(wUpdate, reqUpdate)
+		if wUpdate.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 updating protected inbox forwarding policy key, got %d", wUpdate.Code)
+		}
+	})
+
 	t.Run("automation_public_url normalizes valid origins and rejects invalid schemes", func(t *testing.T) {
 		if err := dbConn.Create(&model.SystemConfig{
 			Key:  model.ConfigKeyAutomationPublicURL,

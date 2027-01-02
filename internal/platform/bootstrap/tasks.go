@@ -5,12 +5,14 @@
 package bootstrap
 
 import (
+	admin_inbox "github.com/Rain-kl/OpenFlare/internal/apps/admin/inbox"
 	admin_push "github.com/Rain-kl/OpenFlare/internal/apps/admin/push"
 	admin_status "github.com/Rain-kl/OpenFlare/internal/apps/admin/status"
 	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/automation"
 	cf "github.com/Rain-kl/OpenFlare/internal/apps/openflare/cloudflare"
 	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/netintel"
 	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/netquality"
+	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/observability"
 	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/tasks"
 	"github.com/Rain-kl/OpenFlare/internal/apps/openflare/tls"
 	"github.com/Rain-kl/OpenFlare/internal/apps/upload"
@@ -23,6 +25,9 @@ import (
 // registerBuiltInTasks delegates task handler and metadata registration to each module.
 func registerBuiltInTasks() {
 	upload.RegisterRetiredPackageCleaner("compute", cpcompute.CleanupObsoletePackages)
+	upload.RegisterDomainCleaner("health_events", observability.CleanupExpiredHealthEvents)
+	upload.RegisterDomainCleaner("inbox_messages", admin_inbox.CleanupExpiredMessages)
+	upload.RegisterDomainCleaner("push_history", admin_push.CleanupExpiredHistory)
 	registrars := []func(){
 		upload.RegisterTasks,
 		automation.RegisterTasks,

@@ -671,12 +671,26 @@ func getEventInfo(req CreateEventRequest) (string, string, []byte, error) {
 	return req.EventKey, meta.Name, defaultTemplateBytes, nil
 }
 
-// CountPushHistoriesCreatedBefore reports the size of a pending notification history cleanup.
-func CountPushHistoriesCreatedBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	return store.CountPushHistoriesCreatedBefore(ctx, cutoff)
-}
+const historyRetentionDays = -7
 
-// DeletePushHistoriesCreatedBefore removes notification history prior to the retention cutoff.
-func DeletePushHistoriesCreatedBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	return store.DeletePushHistoriesCreatedBefore(ctx, cutoff)
+// CleanupExpiredHistory removes notification audit records older than 7 days and returns a summary fragment.
+func CleanupExpiredHistory(ctx context.Context, now time.Time) (string, error) {
+	task.AppendLog(ctx, "Cleaning up notification audit history; retaining the last 7 days...")
+	cutoff := now.AddDate(0, 0, historyRetentionDays)
+	pushHistoryCount, err := store.CountPushHistoriesCreatedBefore(ctx, cutoff)
+	switch {
+	case err != nil:
+		task.AppendLog(ctx, "Failed to count notification history for cleanup: %v", err)
+		return "", err
+	case pushHistoryCount == 0:
+		task.AppendLog(ctx, "No notification history requires cleanup (cutoff: %s)", cutoff.Format("2006-01-02 15:04:05"))
+		return "0 notification audit records", nil
+	default:
+		if _, delErr := store.DeletePushHistoriesCreatedBefore(ctx, cutoff); delErr != nil {
+			task.AppendLog(ctx, "Failed to delete notification history: %v", delErr)
+			return "", delErr
+		}
+		task.AppendLog(ctx, "Deleted %d notification history records (cutoff: %s)", pushHistoryCount, cutoff.Format("2006-01-02 15:04:05"))
+		return fmt.Sprintf("%d notification audit records", pushHistoryCount), nil
+	}
 }

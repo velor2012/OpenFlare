@@ -38278,6 +38278,10 @@
                     "description": "display name",
                     "type": "string"
                 },
+                "target_mode": {
+                    "description": "target semantics: \"none\" | \"optional\" | \"required\"",
+                    "type": "string"
+                },
                 "type": {
                     "description": "channel type (e.g., custom, lark, email)",
                     "type": "string"
@@ -38348,6 +38352,9 @@
                 "name": {
                     "type": "string"
                 },
+                "target_editable": {
+                    "type": "boolean"
+                },
                 "target_required": {
                     "type": "boolean"
                 },
@@ -38402,6 +38409,9 @@
                 },
                 "min_priority": {
                     "type": "string"
+                },
+                "target_editable": {
+                    "type": "boolean"
                 },
                 "target_required": {
                     "type": "boolean"

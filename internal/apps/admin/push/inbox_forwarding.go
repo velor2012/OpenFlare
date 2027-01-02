@@ -62,6 +62,7 @@ type InboxForwardingChannelView struct {
 	Enabled          bool   `json:"enabled"`
 	TargetRequired   bool   `json:"target_required"`
 	HasDefaultTarget bool   `json:"has_default_target"`
+	TargetEditable   bool   `json:"target_editable"`
 }
 
 // InboxForwardingRouteView represents one channel forwarding rule hydrated with channel availability.
@@ -74,6 +75,7 @@ type InboxForwardingRouteView struct {
 	ChannelMissing     bool     `json:"channel_missing"`
 	TargetRequired     bool     `json:"target_required"`
 	HasDefaultTarget   bool     `json:"has_default_target"`
+	TargetEditable     bool     `json:"target_editable"`
 	MinPriority        string   `json:"min_priority"`
 	Targets            []string `json:"targets"`
 }
@@ -143,18 +145,6 @@ func UpdateInboxForwarding(c *gin.Context) {
 	c.JSON(http.StatusOK, response.OK(view))
 }
 
-func channelTargetRequirements(ch *model.PushChannel) (targetRequired bool, hasDefaultTarget bool) {
-	switch ch.Type {
-	case channelEmail:
-		return true, false
-	case channelTelegram:
-		hasDefault := strings.TrimSpace(ch.Other) != ""
-		return !hasDefault, hasDefault
-	default:
-		return false, true
-	}
-}
-
 func loadStoredInboxForwardingPolicy(ctx context.Context) (storedInboxForwardingPolicy, error) {
 	sc, err := settings.GetSystemConfigByKey(ctx, model.ConfigKeyPushInboxForwardingPolicy)
 	if err != nil {
@@ -183,7 +173,7 @@ func hydrateInboxForwardingView(policy storedInboxForwardingPolicy, channels []m
 	for i := range channels {
 		ch := &channels[i]
 		channelByID[ch.ID] = *ch
-		targetReq, hasDefault := channelTargetRequirements(ch)
+		targetReq, hasDefault, targetEditable := channelTargetCapabilities(ch)
 		channelViews = append(channelViews, InboxForwardingChannelView{
 			ID:               ch.ID,
 			Name:             ch.Name,
@@ -192,6 +182,7 @@ func hydrateInboxForwardingView(policy storedInboxForwardingPolicy, channels []m
 			Enabled:          ch.Enabled,
 			TargetRequired:   targetReq,
 			HasDefaultTarget: hasDefault,
+			TargetEditable:   targetEditable,
 		})
 	}
 
@@ -203,19 +194,21 @@ func hydrateInboxForwardingView(policy storedInboxForwardingPolicy, channels []m
 		}
 		ch, exists := channelByID[r.ChannelID]
 		if !exists {
+			missingTargetReq, missingTargetEditable := channelTypeTargetCapabilities(r.ChannelType)
 			routeViews = append(routeViews, InboxForwardingRouteView{
 				ChannelID:      r.ChannelID,
 				ChannelName:    r.ChannelName,
 				ChannelType:    r.ChannelType,
 				ChannelEnabled: false,
 				ChannelMissing: true,
-				TargetRequired: r.ChannelType == channelEmail,
+				TargetRequired: missingTargetReq,
+				TargetEditable: missingTargetEditable,
 				MinPriority:    r.MinPriority,
 				Targets:        targets,
 			})
 			continue
 		}
-		targetReq, hasDefault := channelTargetRequirements(&ch)
+		targetReq, hasDefault, targetEditable := channelTargetCapabilities(&ch)
 		routeViews = append(routeViews, InboxForwardingRouteView{
 			ChannelID:          ch.ID,
 			ChannelName:        ch.Name,
@@ -225,6 +218,7 @@ func hydrateInboxForwardingView(policy storedInboxForwardingPolicy, channels []m
 			ChannelMissing:     false,
 			TargetRequired:     targetReq,
 			HasDefaultTarget:   hasDefault,
+			TargetEditable:     targetEditable,
 			MinPriority:        r.MinPriority,
 			Targets:            targets,
 		})
@@ -374,7 +368,7 @@ func validateAndBuildForwardingRoute(
 		if !ch.Enabled {
 			return storedInboxForwardingRoute{}, newBadRequestError(errForwardingChannelDisabled)
 		}
-		targetReq, _ := channelTargetRequirements(&ch)
+		targetReq, _, _ := channelTargetCapabilities(&ch)
 		if targetReq && len(targets) == 0 {
 			return storedInboxForwardingRoute{}, newBadRequestError(errForwardingTargetRequired)
 		}
@@ -436,18 +430,28 @@ func (t *EventTrigger) dispatchInboxForwarding(ctx context.Context, event listen
 		},
 	}
 
+	channels, err := store.ListPushChannels(ctx)
+	if err != nil {
+		logger.ErrorF(ctx, "push_inbox_forwarding: failed to load channels: %v", err)
+		return
+	}
+	channelByID := make(map[uint64]model.PushChannel, len(channels))
+	for i := range channels {
+		channelByID[channels[i].ID] = channels[i]
+	}
+
 	for _, route := range policy.Routes {
 		minPriority, minOK := cpinbox.ParsePriority(route.MinPriority)
 		if !minOK || !cpinbox.PriorityMatchesMin(msgPriority, minPriority) {
 			continue
 		}
-		channel, err := store.GetPushChannelByID(ctx, route.ChannelID)
-		if err != nil || !channel.Enabled {
-			logger.WarnF(ctx, "push_inbox_forwarding: skipping unavailable channel id=%d (err=%v)", route.ChannelID, err)
+		channel, exists := channelByID[route.ChannelID]
+		if !exists || !channel.Enabled {
+			logger.WarnF(ctx, "push_inbox_forwarding: skipping unavailable channel id=%d (exists=%t)", route.ChannelID, exists)
 			continue
 		}
 		targets := normalizeTargets(route.Targets)
-		targetReq, _ := channelTargetRequirements(&channel)
+		targetReq, _, _ := channelTargetCapabilities(&channel)
 		if len(targets) == 0 {
 			if targetReq {
 				logger.WarnF(ctx, "push_inbox_forwarding: skipping channel %s (id=%d) without required target", channel.Name, channel.ID)

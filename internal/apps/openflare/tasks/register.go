@@ -93,6 +93,7 @@ var LogDBSwitchMeta = task.TaskMeta{
 	MaxRetry:     0,
 	Queue:        task.QueueDefault,
 	Retryable:    true,
+	Critical:     true,
 	Params: []task.TaskParam{
 		{Name: "target", Label: "Target log database", Type: "string", Required: true,
 			Placeholder: "postgres|sqlite|clickhouse", Description: "Migration target: postgres for a PostgreSQL primary, sqlite for a SQLite primary, or clickhouse"},

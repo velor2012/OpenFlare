@@ -38285,6 +38285,10 @@ const docTemplate = `{
                     "description": "display name",
                     "type": "string"
                 },
+                "target_mode": {
+                    "description": "target semantics: \"none\" | \"optional\" | \"required\"",
+                    "type": "string"
+                },
                 "type": {
                     "description": "channel type (e.g., custom, lark, email)",
                     "type": "string"
@@ -38355,6 +38359,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "target_editable": {
+                    "type": "boolean"
+                },
                 "target_required": {
                     "type": "boolean"
                 },
@@ -38409,6 +38416,9 @@ const docTemplate = `{
                 },
                 "min_priority": {
                     "type": "string"
+                },
+                "target_editable": {
+                    "type": "boolean"
                 },
                 "target_required": {
                     "type": "boolean"

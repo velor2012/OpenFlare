@@ -5,7 +5,10 @@ package push
 
 import (
 	"slices"
+	"strings"
 	"sync"
+
+	"github.com/Rain-kl/OpenFlare/internal/model"
 )
 
 const (
@@ -22,6 +25,13 @@ const (
 	TypePassword = "password"
 	// TypeTextarea represents textarea input type
 	TypeTextarea = "textarea"
+
+	// TargetModeNone indicates a channel delivers to a fixed webhook/endpoint without per-route targets.
+	TargetModeNone = "none"
+	// TargetModeOptional indicates a channel supports custom route targets and can fall back to a default field.
+	TargetModeOptional = "optional"
+	// TargetModeRequired indicates a channel always requires explicit recipient targets per route.
+	TargetModeRequired = "required"
 )
 
 // Field represents a form field configuration for a channel.
@@ -36,10 +46,12 @@ type Field struct {
 
 // Definition represents the metadata and form schema for a notification channel.
 type Definition struct {
-	Type        string  `json:"type"`        // channel type (e.g., custom, lark, email)
-	Name        string  `json:"name"`        // display name
-	Description string  `json:"description"` // short description
-	Fields      []Field `json:"fields"`      // form fields
+	Type               string  `json:"type"`                  // channel type (e.g., custom, lark, email)
+	Name               string  `json:"name"`                  // display name
+	Description        string  `json:"description"`           // short description
+	TargetMode         string  `json:"target_mode,omitempty"` // target semantics: "none" | "optional" | "required"
+	DefaultTargetField string  `json:"-"`                     // channel field holding default target when TargetMode is optional
+	Fields             []Field `json:"fields"`                // form fields
 }
 
 var (
@@ -53,6 +65,7 @@ func defaultChannelDefinitions() map[string]Definition {
 			Type:        channelCustom,
 			Name:        "Custom notification channel",
 			Description: "Send data to an external webhook using a custom HTTP POST request.",
+			TargetMode:  TargetModeNone,
 			Fields: []Field{
 				{
 					Key:         KeyURL,
@@ -76,6 +89,7 @@ func defaultChannelDefinitions() map[string]Definition {
 			Type:        channelLark,
 			Name:        "Feishu group bot",
 			Description: "Deliver notifications through a Feishu group bot webhook.",
+			TargetMode:  TargetModeNone,
 			Fields: []Field{
 				{
 					Key:         KeyURL,
@@ -104,9 +118,11 @@ func defaultChannelDefinitions() map[string]Definition {
 			},
 		},
 		channelTelegram: {
-			Type:        channelTelegram,
-			Name:        "Telegram bot",
-			Description: "Configure Telegram bot notifications.",
+			Type:               channelTelegram,
+			Name:               "Telegram bot",
+			Description:        "Configure Telegram bot notifications.",
+			TargetMode:         TargetModeOptional,
+			DefaultTargetField: KeyOther,
 			Fields: []Field{
 				{
 					Key:         KeyURL,
@@ -138,6 +154,7 @@ func defaultChannelDefinitions() map[string]Definition {
 			Type:        channelEmail,
 			Name:        "Email notification channel",
 			Description: "Email notifications use the global SMTP settings; no server configuration is required here.",
+			TargetMode:  TargetModeRequired,
 			Fields:      []Field{},
 		},
 	}
@@ -168,4 +185,53 @@ func ListDefinitions() []Definition {
 		}
 	}
 	return res
+}
+
+func channelTargetCapabilities(ch *model.PushChannel) (targetRequired, hasDefaultTarget, targetEditable bool) {
+	defMu.RLock()
+	def, ok := definitions[ch.Type]
+	defMu.RUnlock()
+	if !ok {
+		return false, true, false
+	}
+	switch def.TargetMode {
+	case TargetModeRequired:
+		return true, false, true
+	case TargetModeOptional:
+		defaultVal := channelFieldValue(ch, def.DefaultTargetField)
+		hasDefault := strings.TrimSpace(defaultVal) != ""
+		return !hasDefault, hasDefault, true
+	default:
+		return false, true, false
+	}
+}
+
+func channelTypeTargetCapabilities(channelType string) (targetRequired, targetEditable bool) {
+	defMu.RLock()
+	def, ok := definitions[channelType]
+	defMu.RUnlock()
+	if !ok {
+		return false, false
+	}
+	switch def.TargetMode {
+	case TargetModeRequired:
+		return true, true
+	case TargetModeOptional:
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func channelFieldValue(ch *model.PushChannel, key string) string {
+	switch key {
+	case KeyURL:
+		return ch.URL
+	case KeyToken:
+		return ch.Token
+	case KeyOther:
+		return ch.Other
+	default:
+		return ""
+	}
 }
