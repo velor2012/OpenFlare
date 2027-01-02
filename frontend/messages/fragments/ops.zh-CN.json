@@ -520,6 +520,8 @@
       "upgradeDescription": "选择发布渠道并确认目标版本。节点将在心跳中接收请求，校验更新包后重启。",
       "updateUnsupported": "当前安装尚不支持远程更新。请先在节点上安装支持此功能的版本。",
       "restartEdge": "重启",
+      "pendingTitle": "等待节点接入",
+      "pendingDesc": "在目标主机执行下方部署命令完成接入。页面每 15 秒自动检测节点状态，上线后将自动切换为监控详情。",
       "runStatus": "运行状态",
       "runStatusDesc": "节点在线情况与 OpenFlare Edge 健康状态",
       "edgeHealth": "OpenFlare Edge 健康",

@@ -89,7 +89,9 @@ afterEach(() => {
 
 it('fetches only visible pages and debounces server search while resetting the page', async () => {
   renderPage();
-  await screen.findByText('Edge 1');
+  const nodeLink = await screen.findByTestId('node-name-link-1');
+  expect(nodeLink).toHaveAttribute('href', '/nodes/detail?id=1');
+  expect(nodeLink).toHaveTextContent('Edge 1');
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   await screen.findByText('Edge 2');
   expect(NodeService.listNodePage).toHaveBeenLastCalledWith(

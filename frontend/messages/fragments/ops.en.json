@@ -520,6 +520,8 @@
       "upgradeDescription": "Choose a release channel and confirm the target version. The node receives the request through its heartbeat, verifies the package, and restarts.",
       "updateUnsupported": "Install a version that supports managed updates on the node to enable this feature.",
       "restartEdge": "Restart",
+      "pendingTitle": "Waiting for node connection",
+      "pendingDesc": "Run the deployment command below on the target host to connect this node. Status is checked automatically every 15 seconds and switches to monitoring once online.",
       "runStatus": "Runtime status",
       "runStatusDesc": "Node online state and OpenFlare Edge health",
       "edgeHealth": "OpenFlare Edge health",

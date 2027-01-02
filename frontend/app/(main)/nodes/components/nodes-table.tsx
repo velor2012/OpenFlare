@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -80,7 +81,13 @@ function NodeActions({
   );
 }
 
-function NodeIdentity({ node }: { node: NodeItem }) {
+function NodeIdentity({
+  node,
+  disabled,
+}: {
+  node: NodeItem;
+  disabled?: boolean;
+}) {
   const t = useTranslations('nodes');
 
   return (
@@ -93,9 +100,23 @@ function NodeIdentity({ node }: { node: NodeItem }) {
             className='size-1.5 shrink-0 rounded-full bg-success'
           />
         )}
-        <p className='truncate font-semibold' title={node.name}>
+        <Link
+          href={getNodeDetailHref(node)}
+          data-testid={`node-name-link-${node.id}`}
+          title={node.name}
+          aria-disabled={disabled || undefined}
+          tabIndex={disabled ? -1 : undefined}
+          onClick={(event) => {
+            if (disabled) event.preventDefault();
+            event.stopPropagation();
+          }}
+          className={cn(
+            'truncate font-semibold underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-none',
+            disabled && 'pointer-events-none opacity-60',
+          )}
+        >
           {node.name}
-        </p>
+        </Link>
         {node.owner_user_id === '0' && (
           <Badge variant='warning' className='shrink-0 px-1.5 py-0 text-[10px]'>
             {t('unownedBadge')}
@@ -233,7 +254,10 @@ function NodeCards({
                 <div className='flex min-w-0 flex-col gap-2'>
                   <div className='flex flex-wrap items-start justify-between gap-2'>
                     <CardTitle className='min-w-0'>
-                      <NodeIdentity node={node} />
+                      <NodeIdentity
+                        node={node}
+                        disabled={actions.actionsDisabled}
+                      />
                     </CardTitle>
                     <NodeHealth node={node} />
                   </div>
@@ -336,7 +360,10 @@ export function NodesTable({
                 )}
               >
                 <TableCell>
-                  <NodeIdentity node={node} />
+                  <NodeIdentity
+                    node={node}
+                    disabled={actions.actionsDisabled}
+                  />
                 </TableCell>
                 <TableCell>
                   <NodeHealth node={node} />

@@ -353,6 +353,21 @@ describe('Edge node detail tabs', () => {
     const header = within(screen.getByRole('banner'));
     expect(header.getByText(en.nodes.unownedBadge)).toBeInTheDocument();
   });
+
+  it('guides pending nodes straight to deployment without dashboards or tabs', () => {
+    renderDetail('overview', { status: 'pending' });
+
+    expect(screen.getByTestId('edge-node-pending-banner')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-install-command')).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-hardware')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-ping-panel')).not.toBeInTheDocument();
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByTestId('edge-node-pending-refresh')).toBeInTheDocument();
+    expect(header.getByTestId('edge-node-pending-edit')).toBeInTheDocument();
+    expect(header.getByTestId('edge-node-pending-delete')).toBeInTheDocument();
+    expect(header.queryAllByRole('button')).toHaveLength(3);
+  });
 });
 
 it('opens runtime logs on demand and closes the stream when leaving the logs view', () => {
