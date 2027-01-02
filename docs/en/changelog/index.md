@@ -21,6 +21,48 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/), and versi
 > [4.3.2] Production environments reject empty or default placeholder session secrets, and database credentials must be re-encrypted before the secret is changed. See [v4.3.2](#v432---2026-12-05) and [Rotate the Session Secret](../guide/session-secret-rotation.md).
 >
 > [4.4.0] Registration and heartbeat are unified as v3 and legacy heartbeats are rejected; the Compute and Tunnel relay protocol and the inter-node cache protocol were updated, so old and new components cannot interoperate and the control plane and all components must be upgraded together. `openflare-compute` no longer accepts the public direct-connection flags, and the automation contract was consolidated from 242 operations to 94. See [v4.4.0](#v440---2026-12-14) and [Upgrades & maintenance](./upgrade/v4.4.0.md#edge-report-schema-v3).
+>
+> [4.5.0] Edge caching now defaults to sharing only responses that explicitly permit sharing (static sites without a sharing scope no longer auto-cache files with no cache headers or only `max-age` / `Expires`); the WAF block page is enabled by default and returns the built-in HTML page; upgrade the control plane and Edge together. See [v4.5.0](#v450---2027-01-02) and [v4.5.0 Upgrade Notes](./upgrade/v4.5.0.md).
+
+## [v4.5.0] - 2027-01-02
+
+### ✨ Features
+
+- **Admin inbox, unread alerts, and priority-based push forwarding**: Added an inbox accessible from the top-bar notification icon or **Message Notifications** in the sidebar. Automatically ingests node connectivity/health changes, final background task failures, and online edge node observability alerts.
+- **Online observability alert threshold settings**: Added a settings entry in the top-right corner of **Node Observability** to adjust resource, load, success rate, and latency thresholds online.
+- **Manual security audit log cleanup**: Added a cleanup action on the **Security audit** page to permanently remove records older than a specified number of days or all records.
+- **Active edge cache purge and cache analytics**: Added path-prefix, exact-URL, and full-site cache purging with reconnect catch-up in a site rule's **Cache** tab; added **Websites → Cache Analytics**, and access logs now display uncached reasons.
+- **Flexible cache keys and edge signed URL verification**: Added query-parameter cache key normalization, safe custom request header allowlisting, and pre-cache signature and expiry verification. Upgrade relevant Edge nodes before enabling.
+- **OIDC authentication for site rules**: Added OIDC provider binding under proxy route authentication settings with custom HTTPS callback port and user access control. Upgrade relevant Edge nodes and add callback URLs in the identity provider before enabling.
+- **Configurable WAF block page**: Added a **Block Page** tab under **Responses**, returning the built-in page by default with options to switch to status-code-only responses or edit and preview the template.
+- **Duplicate SmartDNS routing policies**: Added a **Duplicate** action in the policy list to create a disabled copy from an existing policy.
+
+### 🛠 Fixes
+
+- Fixed the top-bar full-width toggle failing to persist across page reloads.
+- Fixed email-code login failing when both captcha verification and email verification are enabled.
+- Fixed edge nodes redirecting HTTP traffic to port 443 instead of the configured custom HTTPS listen port.
+- Fixed blank initial preview iframes on the error page and offline page tabs under **Responses**.
+- Fixed **IP profiles** risk scores occasionally turning into `-1` after staying open and fixed OS donut chart tooltips being covered.
+- Fixed slow HTTP/2 handshakes and stalled request bodies holding edge connection resources indefinitely.
+- Fixed the official standalone SmartDNS container image missing bundled GeoIP and ASN databases when the mounted volume is empty.
+
+### ⚡️ Improvements
+
+- **Overhauled edge cache sharing security defaults**: Defaulted to sharing only responses that explicitly permit sharing, and added public directory sharing, protected-resource content sharing, and path exclusions. Upgrade the control plane and Edge together; see [v4.5.0 Upgrade Notes](./upgrade/v4.5.0.md).
+- **Raised default observability and alert resource thresholds**: Increased default CPU, memory, and disk thresholds from 75%/90% to 90%/95%.
+- **Redesigned the TLS Certificates page**: Adopted a master-detail split layout and allowed toggling ACME auto-renewal directly from the list.
+- **Improved IP profiles details and device analytics**: Pinned the summary header and action bar, moved group management into an inline popover, and added device analytics with an expandable detail modal.
+- **Streamlined edge node deployment and onboarding**: Consolidated deployment into a single copyable command with collapsed advanced options; pending nodes show onboarding guidance and the deploy command on their detail page.
+- **Disabled new SmartDNS policies by default**: Newly created policies start disabled for simulator verification first, and the simulator client IP input now includes common presets.
+- **Unified external dataset downloads**: Consolidated component download scripts with integrity verification enabled by default; custom mirrors without checksum manifests must disable verification. See [v4.5.0 Upgrade Notes](./upgrade/v4.5.0.md).
+
+### 💄 Other / UX
+
+- Aligned the default offline page styling with the built-in block page.
+- Unified **IP profiles** and shared components with the flat, dashed, shadow-free card and alert style used across the console.
+- Reorganized the site cache settings tab with progressive disclosure to reduce initial clutter.
+- Split the documentation site's static search index by locale to reduce payload size.
 
 ## [v4.4.0] - 2026-12-14
 

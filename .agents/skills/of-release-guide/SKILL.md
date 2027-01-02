@@ -9,8 +9,9 @@ description: "项目专用：根据自上一个正式版本 Tag 以来的提交�
 
 当用户准备发布新版本时，本 Skill 负责：
 
-1. 根据上一正式版本 Tag 以来的提交，整理面向用户的发版说明；
-2. 新建 **独立的** `chore(release): vX.Y.Z` 提交（可附带将 `docs/changelog` 从 `[unreleased]` 落版）。
+1. 根据上一正式版本 Tag 以来的提交，整理面向用户的中英文发版说明；
+2. 同步落版中文更新日志 `docs/changelog/index.md` 与英文更新日志 `docs/en/changelog/index.md`（若有升级注意项，同步新增 `docs/changelog/upgrade/vX.Y.Z.md` 与 `docs/en/changelog/upgrade/vX.Y.Z.md` 并更新两处 `meta.json`）；
+3. 新建 **独立的** `chore(release): vX.Y.Z` 提交。
 
 ## 硬性约束（禁止改写历史）
 
@@ -29,7 +30,21 @@ description: "项目专用：根据自上一个正式版本 Tag 以来的提交�
 1. 合并重复或相近提交。
 2. 删除无意义提交，例如格式化、临时调试、无关重构。
 3. 将内部实现描述改写为用户可理解的变更，说明“修复/优化了什么”以及“带来的效果”。
-4. 不要写技术细节：只描述用户可感知的行为与效果，禁止内部实现描述，例如字段名/表名/SQL（`node_id = ''`）、框架或库名称（shadcn、GORM、OpenResty）、配置或协议细节（RFC3339、ClickHouse/PostgreSQL 差异）、代码机制（`proxy_intercept_errors`、Lua 过滤器、雪花 ID）。数据库名称仅在说明受影响用户范围时使用（如「PostgreSQL 日志库下无数据」）。
+4. **不要写技术细节，也禁止过度细化**：只描述用户可感知的行为与效果，每条控制在 1–2 句，说清“是什么功能、在哪里使用/带来什么变化、是否有必要的升级提示”。
+   - 禁止内部实现描述：字段名/表名/SQL（`node_id = ''`）、框架或组件名（shadcn、GORM、OpenResty、Redis、`localStorage`、`Card`/`Alert`）、配置键/协议名/任务名/工具路径（`site-cache-advanced-v1`、`push:send`、`tools/fetch-resource`）、内部 API 路径（`POST /api/v1/...`）、内部路由路径（`/admin/inbox`、`/admin/push?tab=...`）。改用控制台可见的菜单/图标名称（如「点击顶栏通知图标查看」「侧边栏『消息通知』」）。
+   - 禁止过度罗列细节：不要把每个筛选条件、数值范围、按钮位置、分页条数、截断长度、超时容错、日志补齐或开发期参数调整全部写出来；需要操作指导的升级步骤放进 `docs/changelog/upgrade/vX.Y.Z.md` 并附链接。
+   - 禁止混入纯研发工具变更：如 API 客户端代码生成、CI 流水线、lint 修复、测试夹具等面向开发者的内部改动不写入用户更新日志。
+   - 数据库名称仅在说明受影响用户范围时使用（如「PostgreSQL 日志库下无数据」）。
+
+正反例对比：
+
+```text
+❌ 过于细化（错误）：
+- 管理员站内信、未读提醒与分级推送转发：新增 /admin/inbox、顶栏未读铃铛提醒与 /admin/push?tab=inbox-forwarding。支持按未读、优先级（P0–P3）和来源筛选、独立阅读状态与批量已读（带快照上界），移除临时提示触发的铃铛震动；自动接入节点连接/健康变化、后台任务最终失败（排除 push:send）及在线边缘节点观察告警（含每核负载评估、重复抑制与 P3 恢复，活跃状态与轮询租约经 Redis 持久化以防重启或多副本重复告警）；分级转发规则默认关闭……（POST /api/v1/admin/inbox/cleanup）。
+
+✅ 精炼面向用户（正确）：
+- **管理员站内信、未读提醒与分级推送转发**：新增站内信功能，点击顶栏通知图标或侧边栏「消息通知」查看，自动接入节点连接/健康变化、后台任务最终失败及在线边缘节点观察告警，支持按优先级转发至既有通知渠道与历史消息清理。
+```
 5. 如果某个分类没有内容，则省略。
 6. **中英文双语格式**：commit message 正文须先完整提供**中文版**发版说明，随后使用独立分隔线 `---` 隔开，再补充内容一一对应的**英文版**发版说明。
 
@@ -100,12 +115,12 @@ chore(release): v3.3.0
 ## 提交步骤
 
 1. 确认工作区干净，且 `HEAD` 与将要发布的代码一致（通常已与 `origin/main` 对齐或仅含未 push 的合法新提交）。
-2. 将 `docs/changelog/index.md` 中 `[Unreleased]` 落版为 `[vX.Y.Z] - YYYY-MM-DD`（按需整理中文条目；更新日志保持中文）。
-3. **新建** release 提交（不要 amend）：
+2. 同步更新中文 `docs/changelog/index.md` 与英文 `docs/en/changelog/index.md`：将 `[Unreleased]` 落版为 `[vX.Y.Z] - YYYY-MM-DD`（若有重大变更，同步补充顶部「重大变更」/ `Breaking Changes` 摘要，并在 `docs/changelog/upgrade/` 与 `docs/en/changelog/upgrade/` 维护对应 `vX.Y.Z.md` 与 `meta.json`）。**必须按上方规则重新精简改写**，严禁把 `[Unreleased]` 中堆满实现细节的开发流水原样搬进正式版本；中英文更新日志与 commit message 三者必须保持同一套精简、面向用户的口径且条目一一对应。新增英文升级说明时，须核对所有相对链接目标与锚点在中英文目录下均真实存在（中文与英文目录层级可能不同）。
+3. **新建** release 提交（不要 amend）。若发版提交已经 push 或已打 tag，后续修正 changelog 须新增独立的 `docs(changelog): ...` 提交，严禁改写已推送历史。
 4. 检查从上个版本到现在子项目是否更新, 如果有则推进一个小版本, 按照server版本规则, 如果server升级x.0.0一个大版本, 例如: server从1.2.3升级到1.3.0, 则子项目标签同样给大版本, 如果升级小版本则同样向后延一个小版本.
 
 ```bash
-git add docs/changelog/index.md   # 及其他发版所需文件
+git add docs/changelog/index.md docs/en/changelog/index.md   # 如有升级说明，同步 add docs/{,en/}changelog/upgrade/{vX.Y.Z.md,meta.json}
 git commit -m "$(cat <<'EOF'
 chore(release): vX.Y.Z
 
@@ -132,7 +147,7 @@ EOF
 )"
 ```
 
-4. 向用户展示完整 commit message，并说明后续可由用户执行：
+5. 向用户展示完整 commit message，并说明后续可由用户执行：
 
 ```bash
 git push origin main
@@ -145,4 +160,4 @@ git push origin vX.Y.Z
 
 ## 任务结束条件
 
-本地已存在 **新的** `chore(release): vX.Y.Z` 提交，且**未**改写任何已 push 提交、**未**擅自 push/tag。
+本地已存在 **新的** `chore(release): vX.Y.Z` 提交，且中英文更新日志（`docs/changelog/index.md`、`docs/en/changelog/index.md`）与双语 commit message 已同步精简对齐；**未**改写任何已 push 提交、**未**擅自 push/tag。
