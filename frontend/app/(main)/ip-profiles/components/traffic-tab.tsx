@@ -109,7 +109,7 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
           ))}
         </dl>
       </section>
-      <section className='pt-3 border-t border-dashed'>
+      <section className='pt-3 border-t'>
         <h3 className='text-sm font-semibold'>{t('trend')}</h3>
         <TrendChart
           height={160}
@@ -136,7 +136,7 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
           ]}
         />
       </section>
-      <section className='pt-3 border-t border-dashed'>
+      <section className='pt-3 border-t'>
         <h3 className='text-sm font-semibold mb-3'>{t('distribution')}</h3>
         <div className='@container'>
           <div className='grid @lg:grid-cols-2 gap-4'>
@@ -153,12 +153,12 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
           </div>
         </div>
       </section>
-      <section className='pt-3 border-t border-dashed space-y-3'>
+      <section className='pt-3 border-t space-y-3'>
         <h3 className='text-sm font-semibold'>{t('deviceAnalysis')}</h3>
         <DeviceSummary stats={s} />
         <Button
           type='button'
-          variant='dashed'
+          variant='outline'
           size='sm'
           className='w-full'
           data-testid='ip-profile-distribution-more'

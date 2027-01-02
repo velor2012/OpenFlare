@@ -275,7 +275,8 @@ it('binds risk evidence and lazily selected traffic statistics to the same exact
   );
   await user.click(screen.getByRole('tab', { name: t.portrait }));
   expect(await screen.findByText('89%')).toBeTruthy();
-  expect(screen.getAllByText('0')).toHaveLength(2);
+  // List row, sticky identity header, and risk tab all render the score.
+  expect(screen.getAllByText('0')).toHaveLength(3);
   expect(screen.queryByText(t.pendingHint)).toBeNull();
   expect(screen.queryByText('Office')).toBeNull();
 });
@@ -575,6 +576,9 @@ it('quickly adds and removes an observed IP from manual IP groups inline without
       }),
     ),
   );
+  // Close popover by pressing Escape; switching IP also keeps the popover closed.
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
 });
 
 it('renders the simplified OS/browser/UA summary and loads 50-item batches in the merged wide dialog', async () => {

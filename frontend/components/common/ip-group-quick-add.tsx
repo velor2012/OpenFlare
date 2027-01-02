@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Loader2, Lock, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -131,15 +131,34 @@ export function IPGroupQuickAddBody({
     }
   };
 
-  const handleRemove = async (group: WAFIPGroup) => {
+  const handleUndoRemove = async (
+    group: WAFIPGroup,
+    previousList: string[],
+  ) => {
     try {
       await updateMutation.mutateAsync({
         group,
-        nextList: (group.ip_list ?? []).filter(
-          (entry) => entry.trim() !== targetIp,
-        ),
+        nextList: previousList,
       });
-      toast.success(t('removed', { name: group.name, ip: targetIp }));
+      toast.success(t('restored', { name: group.name, ip: targetIp }));
+    } catch (error) {
+      toast.error(getErrorMessage(error, t('undoFailed')));
+    }
+  };
+
+  const handleRemove = async (group: WAFIPGroup) => {
+    const previousList = [...(group.ip_list ?? [])];
+    try {
+      await updateMutation.mutateAsync({
+        group,
+        nextList: previousList.filter((entry) => entry.trim() !== targetIp),
+      });
+      toast.success(t('removed', { name: group.name, ip: targetIp }), {
+        action: {
+          label: t('undo'),
+          onClick: () => void handleUndoRemove(group, previousList),
+        },
+      });
     } catch (error) {
       toast.error(getErrorMessage(error, t('removeFailed')));
     }
@@ -161,20 +180,19 @@ export function IPGroupQuickAddBody({
   return (
     <div className='space-y-3'>
       {matchedGroups.length > 0 ? (
-        <div className='space-y-2 rounded-lg border p-2.5'>
-          <p className='text-xs font-medium text-foreground'>
+        <div className='space-y-1.5'>
+          <p className='text-xs font-medium text-muted-foreground'>
             {t('alreadyIn')}
           </p>
-          <p className='text-xs text-muted-foreground'>{t('alreadyInHint')}</p>
-          <div className='space-y-1.5'>
+          <div className='divide-y overflow-hidden rounded-md border'>
             {matchedGroups.map((group) => (
               <div
                 key={group.id}
-                className='flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5'
+                className='flex items-center justify-between gap-2 bg-card px-2.5 py-2'
               >
                 <div className='min-w-0'>
                   <p className='truncate text-xs font-medium'>{group.name}</p>
-                  <p className='text-[11px] text-muted-foreground tabular-nums'>
+                  <p className='text-xs text-muted-foreground tabular-nums'>
                     {t('entryCount', {
                       type: tGroup(`types.${group.type}`),
                       count: group.ip_list?.length ?? 0,
@@ -193,7 +211,11 @@ export function IPGroupQuickAddBody({
                     />
                   </ListActions>
                 ) : (
-                  <Badge variant='outline' className='shrink-0 text-[10px]'>
+                  <Badge
+                    variant='neutral'
+                    className='shrink-0 gap-1 whitespace-nowrap text-xs'
+                  >
+                    <Lock className='size-3' />
                     {t('cannotDelete')}
                   </Badge>
                 )}
@@ -202,11 +224,15 @@ export function IPGroupQuickAddBody({
           </div>
         </div>
       ) : (
-        <p className='text-xs text-muted-foreground'>{t('notInAny')}</p>
+        <p className='rounded-md bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground'>
+          {t('notInAny')}
+        </p>
       )}
 
-      <div className='space-y-2'>
-        <p className='text-xs font-medium'>{t('addToOther')}</p>
+      <div className='space-y-2 border-t pt-2.5'>
+        <p className='text-xs font-medium text-muted-foreground'>
+          {t('addToOther')}
+        </p>
         {addableGroups.length === 0 ? (
           <div className='space-y-1.5'>
             <p className='text-xs text-muted-foreground'>{t('noWritable')}</p>
@@ -217,7 +243,7 @@ export function IPGroupQuickAddBody({
             )}
           </div>
         ) : (
-          <div className='flex flex-wrap items-center gap-2'>
+          <div className='flex items-center gap-2'>
             <Select
               value={selectedGroupId}
               onValueChange={setSelectedGroupId}
@@ -246,7 +272,8 @@ export function IPGroupQuickAddBody({
             <Button
               type='button'
               size='sm'
-              variant='secondary'
+              variant='default'
+              className='shrink-0 whitespace-nowrap'
               data-testid='ip-group-quick-submit'
               onClick={() => void handleAdd()}
               disabled={!selectedGroupId || updateMutation.isPending}

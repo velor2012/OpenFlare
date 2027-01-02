@@ -152,15 +152,25 @@ export function ProfileList({
                   className='cursor-pointer tabular-nums'
                   onClick={() => select(ip)}
                 >
-                  <TableCell>
+                  <TableCell
+                    className={
+                      selected
+                        ? 'border-l-2 border-l-primary'
+                        : 'border-l-2 border-l-transparent'
+                    }
+                  >
                     <span className='block max-w-44 whitespace-normal break-all font-mono text-xs'>
                       {ip}
                     </span>
-                    <div
-                      className='text-xs text-muted-foreground max-w-44 truncate'
-                      title={row.region}
-                    >
-                      {row.region || '—'}
+                    <div className='mt-0.5 flex max-w-44 flex-wrap items-center gap-1.5 text-xs text-muted-foreground'>
+                      <span className='truncate' title={row.region}>
+                        {row.region || '—'}
+                      </span>
+                      {!!row.groups?.length && (
+                        <span className='shrink-0 rounded bg-secondary px-1.5 py-0 text-xs text-secondary-foreground tabular-nums'>
+                          {t('groupCount', { n: row.groups.length })}
+                        </span>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>

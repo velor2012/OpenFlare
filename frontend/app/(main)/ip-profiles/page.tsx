@@ -5,8 +5,17 @@ import { useSearchParams } from 'next/navigation';
 import { RequireAdminAuth } from '@/components/auth/require-auth';
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
-import { Fingerprint, Download, RefreshCw, ShieldPlus } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import {
+  ArrowUpRight,
+  Copy,
+  Download,
+  Fingerprint,
+  Plus,
+  RefreshCw,
+  ShieldPlus,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import {
   PageContainer,
   PageHeader,
@@ -26,6 +35,11 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
   Sheet,
   SheetHeader,
   SheetTitle,
@@ -38,7 +52,9 @@ import {
   AccessLogService,
   type IPProfileFilters,
 } from '@/lib/services/openflare';
+import { copyTextToClipboard } from '@/lib/utils';
 import { ProfileList } from './components/profile-list';
+import { ProfileScore } from './components/profile-score';
 import { RiskTab } from './components/risk-tab';
 import { TrafficTab } from './components/traffic-tab';
 import { addressBits } from '@/lib/utils/ip-profile';
@@ -51,11 +67,185 @@ import {
 
 function ProfileDetail({ scope }: { scope: ProfileScope }) {
   const t = useTranslations('ipProfiles');
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const fmt = useFormatter();
+  const [openForIp, setOpenForIp] = useState<string | null>(null);
+  const quickAddOpen = openForIp === scope.row.remote_addr;
+  const setQuickAddOpen = (open: boolean) =>
+    setOpenForIp(open ? scope.row.remote_addr : null);
   const valid = addressBits(scope.row.remote_addr) > 0;
+  const groups = scope.row.groups ?? [];
+  const visibleGroups = groups.slice(0, 2);
+  const overflowCount = groups.length - visibleGroups.length;
   return (
-    <Tabs defaultValue='risk'>
-      <TabsList variant='line' className='w-full'>
+    <Tabs defaultValue='risk' className='flex h-full min-h-0 flex-col gap-0'>
+      <div className='shrink-0 border-b bg-card px-4 pt-3.5 pb-3'>
+        <div className='flex items-start justify-between gap-2'>
+          <div className='min-w-0 flex-1'>
+            <div className='flex items-center gap-1'>
+              <h2
+                className='font-mono text-sm font-semibold tracking-tight break-all leading-snug'
+                title={scope.row.remote_addr}
+              >
+                {scope.row.remote_addr}
+              </h2>
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon'
+                className='size-6 shrink-0 text-muted-foreground hover:text-foreground'
+                title={t('copyIp')}
+                aria-label={t('copyIp')}
+                onClick={() => {
+                  void copyTextToClipboard(scope.row.remote_addr).then(
+                    (copied) => {
+                      if (copied) {
+                        toast.success(
+                          t('copiedIp', { ip: scope.row.remote_addr }),
+                        );
+                      }
+                    },
+                  );
+                }}
+              >
+                <Copy className='size-3.5' />
+              </Button>
+            </div>
+            <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums'>
+              {scope.row.region && (
+                <>
+                  <span>{scope.row.region}</span>
+                  <span aria-hidden='true'>·</span>
+                </>
+              )}
+              <span className='inline-flex items-center gap-1'>
+                <span>{t('score')}</span>
+                <ProfileScore assessment={scope.row.assessment} />
+              </span>
+              <span aria-hidden='true'>·</span>
+              <span>
+                {t('totalRequestsInline', {
+                  n: fmt.number(scope.row.total_requests),
+                })}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {valid && (
+          <div className='mt-2.5 flex flex-wrap items-center gap-1.5'>
+            {visibleGroups.map((group) => (
+              <Badge
+                key={group.id}
+                variant='neutral'
+                className='max-w-full whitespace-normal break-all'
+                asChild
+              >
+                <Link href={'/ip-groups/detail?id=' + group.id}>
+                  {group.name}
+                </Link>
+              </Badge>
+            ))}
+            {overflowCount > 0 && (
+              <Button
+                type='button'
+                variant='secondary'
+                size='xs'
+                className='h-5 rounded-full px-2 text-xs tabular-nums'
+                onClick={() => setQuickAddOpen(true)}
+              >
+                {t('groupOverflow', { n: overflowCount })}
+              </Button>
+            )}
+            {groups.length === 0 && (
+              <Button
+                type='button'
+                variant='dashed'
+                size='xs'
+                className='h-5 rounded-full px-2 text-xs text-muted-foreground'
+                onClick={() => setQuickAddOpen(true)}
+              >
+                <Plus className='size-3' />
+                {t('joinGroup')}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {valid && (
+          <div className='mt-3 flex items-center gap-2'>
+            <Button size='sm' className='flex-1 whitespace-nowrap' asChild>
+              <Link href={requestHref(scope)}>
+                {t('request')}
+                <ArrowUpRight className='size-3.5' />
+              </Link>
+            </Button>
+            <Popover open={quickAddOpen} onOpenChange={setQuickAddOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  className='flex-1 whitespace-nowrap'
+                  aria-expanded={quickAddOpen}
+                  aria-controls='ip-profile-quick-add-panel'
+                  data-testid='ip-profile-quick-add-toggle'
+                >
+                  <ShieldPlus className='size-3.5 text-muted-foreground' />
+                  <span>{t('groupAction')}</span>
+                  {groups.length > 0 && (
+                    <Badge
+                      variant='neutral'
+                      className='ml-0.5 rounded-full px-1.5 py-0 text-xs tabular-nums'
+                    >
+                      {groups.length}
+                    </Badge>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                id='ip-profile-quick-add-panel'
+                data-testid='ip-profile-quick-add-panel'
+                aria-label={t('groupPopoverTitle')}
+                align='end'
+                sideOffset={6}
+                className='w-[340px] max-w-[calc(100vw-2rem)] p-3.5'
+              >
+                <div className='mb-2.5 min-w-0'>
+                  <h3 className='text-xs font-semibold'>
+                    {t('groupPopoverTitle')}
+                  </h3>
+                  <p className='mt-0.5 truncate font-mono text-xs text-muted-foreground'>
+                    {scope.row.remote_addr}
+                  </p>
+                </div>
+                <IPGroupQuickAddBody
+                  key={scope.row.remote_addr}
+                  ip={scope.row.remote_addr}
+                  enabled={quickAddOpen}
+                />
+                <div className='mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-xs'>
+                  <span className='text-muted-foreground'>
+                    {t('groupInstantHint')}
+                  </span>
+                  <Link
+                    href='/ip-groups'
+                    onClick={() => setQuickAddOpen(false)}
+                    className='inline-flex items-center gap-1 font-medium text-primary hover:underline whitespace-nowrap'
+                  >
+                    {t('manageAllGroups')}
+                    <ArrowUpRight className='size-3' />
+                  </Link>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+        )}
+      </div>
+
+      <TabsList
+        variant='line'
+        className='w-full shrink-0 justify-start gap-4 border-b px-4'
+      >
         <TabsTrigger value='risk'>{t('portrait')}</TabsTrigger>
         <TabsTrigger
           value='stats'
@@ -65,76 +255,19 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
           {t('stats')}
         </TabsTrigger>
       </TabsList>
-      <h2 className='font-mono text-lg tracking-tight tabular-nums break-all mt-3'>
-        {scope.row.remote_addr}
-      </h2>
-      {!!scope.row.groups?.length && (
-        <div className='my-2 flex flex-wrap items-center gap-1.5'>
-          <span className='text-xs text-muted-foreground'>
-            {t('currentGroups')}
-          </span>
-          {scope.row.groups.map((group) => (
-            <Badge
-              key={group.id}
-              variant='neutral'
-              className='max-w-full whitespace-normal break-all'
-              asChild
-            >
-              <Link href={'/ip-groups/detail?id=' + group.id}>
-                {group.name}
-              </Link>
-            </Badge>
-          ))}
-        </div>
-      )}
-      <TabsContent value='risk'>
-        {valid ? (
-          <RiskTab scope={scope} />
-        ) : (
-          <EmptyInline message={t('history')} />
-        )}
-      </TabsContent>
-      <TabsContent value='stats'>
-        {valid && <TrafficTab scope={scope} />}
-      </TabsContent>
-      <div className='mt-4 flex gap-2 flex-wrap border-t border-dashed pt-3'>
-        {valid && (
-          <Button size='sm' asChild>
-            <Link href={requestHref(scope)}>{t('requests')}</Link>
-          </Button>
-        )}
-        {valid && (
-          <Button
-            type='button'
-            size='sm'
-            variant='outline'
-            aria-expanded={quickAddOpen}
-            aria-controls='ip-profile-quick-add-panel'
-            data-testid='ip-profile-quick-add-toggle'
-            onClick={() => setQuickAddOpen((open) => !open)}
-          >
-            <ShieldPlus className='size-3.5' />
-            {t('quickAdd')}
-          </Button>
-        )}
-        <Button size='sm' variant='outline' asChild>
-          <Link href='/ip-groups'>{t('groups')}</Link>
-        </Button>
+
+      <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4'>
+        <TabsContent value='risk' className='mt-0'>
+          {valid ? (
+            <RiskTab scope={scope} />
+          ) : (
+            <EmptyInline message={t('history')} />
+          )}
+        </TabsContent>
+        <TabsContent value='stats' className='mt-0'>
+          {valid && <TrafficTab scope={scope} />}
+        </TabsContent>
       </div>
-      {valid && quickAddOpen && (
-        <section
-          id='ip-profile-quick-add-panel'
-          data-testid='ip-profile-quick-add-panel'
-          aria-label={t('quickAdd')}
-          className='mt-3 rounded-lg border border-dashed p-3'
-        >
-          <IPGroupQuickAddBody
-            key={scope.row.remote_addr}
-            ip={scope.row.remote_addr}
-            enabled={quickAddOpen}
-          />
-        </section>
-      )}
     </Tabs>
   );
 }
@@ -325,7 +458,7 @@ function Profiles({
             }
           />
         ) : (
-          <div className='grid flex-1 min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_clamp(16rem,30%,24rem)]'>
+          <div className='grid flex-1 min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_clamp(19rem,32%,25rem)]'>
             <ProfileList
               pages={pages}
               active={current?.remote_addr}
@@ -343,16 +476,16 @@ function Profiles({
                   if (!v) setSelected('');
                 }}
               >
-                <SheetContent className='overflow-y-auto'>
-                  <SheetHeader>
+                <SheetContent className='flex flex-col gap-0 overflow-hidden p-0'>
+                  <SheetHeader className='sr-only'>
                     <SheetTitle>{t('title')}</SheetTitle>
                   </SheetHeader>
-                  <div className='px-4 pb-4'>{active}</div>
+                  <div className='flex min-h-0 flex-1 flex-col'>{active}</div>
                 </SheetContent>
               </Sheet>
             ) : (
               active && (
-                <aside className='min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-dashed p-3 lg:p-4'>
+                <aside className='flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card'>
                   {active}
                 </aside>
               )

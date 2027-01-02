@@ -87,19 +87,19 @@ export function RiskTab({ scope }: { scope: ProfileScope }) {
         <p className='text-xs text-muted-foreground'>{t('limited')}</p>
       )}
       {a.mixed_traffic && (
-        <div className='rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground'>
+        <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground'>
           <div className='font-medium text-foreground'>{t('mixedTraffic')}</div>
           <p className='mt-0.5 leading-relaxed'>{t('mixedTrafficHint')}</p>
         </div>
       )}
       {!!a.signals?.length && (
-        <section className='border-t border-dashed pt-3 space-y-2'>
+        <section className='border-t pt-3 space-y-2'>
           <h3 className='text-sm font-semibold'>{t('signalsTitle')}</h3>
           <ul className='space-y-2'>
             {a.signals.map((sig) => (
               <li
                 key={sig.category}
-                className='rounded-md border border-dashed p-2.5 text-xs'
+                className='rounded-md border bg-muted/20 p-2.5 text-xs'
               >
                 <div className='flex flex-wrap items-center justify-between gap-2'>
                   <div className='flex flex-wrap items-center gap-2'>
@@ -153,7 +153,7 @@ export function RiskTab({ scope }: { scope: ProfileScope }) {
           until: scope.until,
         }}
       />
-      <section className='border-t border-dashed pt-3'>
+      <section className='border-t pt-3'>
         <div className='flex flex-wrap justify-between items-center gap-2 mb-3'>
           <h3 className='text-sm font-semibold'>{t('timeline')}</h3>
           <span className='text-xs text-muted-foreground'>{t('recent')}</span>
@@ -191,7 +191,7 @@ export function RiskTab({ scope }: { scope: ProfileScope }) {
                     timeStyle: 'medium',
                   })}
                 </time>
-                <div className='border-l border-dashed pl-3 space-y-1.5'>
+                <div className='border-l pl-3 space-y-1.5'>
                   <div className='flex items-center gap-2 flex-wrap'>
                     <StatusBadge
                       tone={
