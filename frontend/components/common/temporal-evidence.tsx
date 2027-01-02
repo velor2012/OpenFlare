@@ -161,7 +161,7 @@ export function TemporalEvidence({
   const t = useTranslations('temporal');
   const [open, setOpen] = useState(expanded);
   return (
-    <section className='min-w-0 whitespace-normal border-t pt-3'>
+    <section className='min-w-0 whitespace-normal border-t border-dashed pt-3'>
       {!expanded && (
         <Button
           type='button'

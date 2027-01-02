@@ -2,8 +2,6 @@
 
 Status: implemented
 
-> **后续演进**：视觉边框收敛（细实线为主、虚线回归空态/占位槽位）与三级渐进式披露组件及规范见 [2027-01-02-minimalist-progressive-disclosure-design-language](2027-01-02-minimalist-progressive-disclosure-design-language.md)。
-
 ## Problem
 
 前端治理前，全站布局与状态表达靠各页面手写内联样式复制：标题区反复出现 `flex items-center gap-2` + `size-5 text-primary` + `h1.text-2xl`，表格容器反复拼 `border border-dashed shadow-none rounded-lg overflow-hidden bg-background`，状态标签硬编码 `bg-emerald-500/10 text-emerald-600`、`bg-blue-500/10 text-blue-600` 这类原始 Tailwind 色值，尽管 `globals.css` 已经定义了 `--success` / `--warning`。

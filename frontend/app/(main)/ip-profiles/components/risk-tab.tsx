@@ -8,6 +8,7 @@ import {
   EmptyInline,
   LoadingStateWithBorder,
 } from '@/components/common';
+import { Card } from '@/components/ui/card';
 import { AccessLogService } from '@/lib/services/openflare';
 import { ProfileScore } from './profile-score';
 import { requestHref, type ProfileScope } from './profile-scope';
@@ -87,60 +88,59 @@ export function RiskTab({ scope }: { scope: ProfileScope }) {
         <p className='text-xs text-muted-foreground'>{t('limited')}</p>
       )}
       {a.mixed_traffic && (
-        <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground'>
+        <Card className='gap-0 rounded-md bg-muted/20 px-3 py-2 text-xs text-muted-foreground'>
           <div className='font-medium text-foreground'>{t('mixedTraffic')}</div>
           <p className='mt-0.5 leading-relaxed'>{t('mixedTrafficHint')}</p>
-        </div>
+        </Card>
       )}
       {!!a.signals?.length && (
-        <section className='border-t pt-3 space-y-2'>
+        <section className='border-t border-dashed pt-3 space-y-2'>
           <h3 className='text-sm font-semibold'>{t('signalsTitle')}</h3>
           <ul className='space-y-2'>
             {a.signals.map((sig) => (
-              <li
-                key={sig.category}
-                className='rounded-md border bg-muted/20 p-2.5 text-xs'
-              >
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <span className='font-medium'>
-                      {knownSignalCategories.has(sig.category)
-                        ? t(`signalCategories.${sig.category}`)
-                        : sig.category}
+              <li key={sig.category}>
+                <Card className='gap-0 rounded-md bg-muted/20 p-2.5 text-xs'>
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <span className='font-medium'>
+                        {knownSignalCategories.has(sig.category)
+                          ? t(`signalCategories.${sig.category}`)
+                          : sig.category}
+                      </span>
+                      {sig.taxonomy && (
+                        <StatusBadge tone='neutral'>
+                          <span className='font-mono'>{sig.taxonomy}</span>
+                        </StatusBadge>
+                      )}
+                    </div>
+                    <span className='font-semibold tabular-nums'>
+                      +{fmt.number(sig.points)}
                     </span>
-                    {sig.taxonomy && (
-                      <StatusBadge tone='neutral'>
-                        <span className='font-mono'>{sig.taxonomy}</span>
-                      </StatusBadge>
+                  </div>
+                  <div className='mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums'>
+                    <span>
+                      {t('signalSummary', {
+                        episodes: fmt.number(sig.episodes),
+                        events: fmt.number(sig.events),
+                      })}
+                    </span>
+                    {!!sig.targets && (
+                      <span>
+                        {t('signalTargets', {
+                          targets: fmt.number(sig.targets),
+                        })}
+                      </span>
+                    )}
+                    {sig.last_seen && (
+                      <span>
+                        {fmt.dateTime(new Date(sig.last_seen), {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </span>
                     )}
                   </div>
-                  <span className='font-semibold tabular-nums'>
-                    +{fmt.number(sig.points)}
-                  </span>
-                </div>
-                <div className='mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums'>
-                  <span>
-                    {t('signalSummary', {
-                      episodes: fmt.number(sig.episodes),
-                      events: fmt.number(sig.events),
-                    })}
-                  </span>
-                  {!!sig.targets && (
-                    <span>
-                      {t('signalTargets', {
-                        targets: fmt.number(sig.targets),
-                      })}
-                    </span>
-                  )}
-                  {sig.last_seen && (
-                    <span>
-                      {fmt.dateTime(new Date(sig.last_seen), {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}
-                    </span>
-                  )}
-                </div>
+                </Card>
               </li>
             ))}
           </ul>
@@ -153,7 +153,7 @@ export function RiskTab({ scope }: { scope: ProfileScope }) {
           until: scope.until,
         }}
       />
-      <section className='border-t pt-3'>
+      <section className='border-t border-dashed pt-3'>
         <div className='flex flex-wrap justify-between items-center gap-2 mb-3'>
           <h3 className='text-sm font-semibold'>{t('timeline')}</h3>
           <span className='text-xs text-muted-foreground'>{t('recent')}</span>
@@ -191,7 +191,7 @@ export function RiskTab({ scope }: { scope: ProfileScope }) {
                     timeStyle: 'medium',
                   })}
                 </time>
-                <div className='border-l pl-3 space-y-1.5'>
+                <div className='border-l border-dashed pl-3 space-y-1.5'>
                   <div className='flex items-center gap-2 flex-wrap'>
                     <StatusBadge
                       tone={

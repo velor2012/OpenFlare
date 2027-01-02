@@ -1516,7 +1516,7 @@
       },
       "controls": {
         "formDemoTitle": "表单与输入框交互演示",
-        "formDemoDesc": "默认仅展示高频核心参数，低频调优参数收进渐进式披露折叠区。",
+        "formDemoDesc": "包含按钮变体、下拉选择、多选框及基础输入框的标准样式",
         "taskName": "任务名称",
         "taskNamePlaceholder": "输入要创建的任务描述...",
         "taskNameHint": "任务名称将用于后台执行记录的可读性显示",
@@ -1526,11 +1526,6 @@
         "categoryCleanup": "过期磁盘清理",
         "allowNotify": "允许触发异步通知推送",
         "allowNotifyDesc": "勾选后，在当前后台任务顺利执行结束时，会关联派发多渠道通知推送。",
-        "advancedTitle": "高级选项",
-        "advancedSummary": "重试与通知策略",
-        "retryCount": "失败重试次数",
-        "retryCountHint": "默认 0 次；修改后折叠标题会显示已修改项计数。",
-        "compactToggleHint": "轻量场景可使用 MoreOptionsToggle 在行内展开次级选项。",
         "buttonStyles": "按钮样式对齐：",
         "primaryButton": "主要操作 (Primary)",
         "secondaryButton": "次要操作 (Secondary)",
@@ -1538,11 +1533,9 @@
         "ghostButton": "幽灵按钮 (Ghost)",
         "formDesignSpec": "表单设计规范",
         "spec": {
-          "unifiedHeight": "1. 统一控件高度与极简无阴影：",
+          "unifiedHeight": "1. 统一控件高度与投影：",
           "checkboxAlignment": "2. Checkbox 与文本的对齐：",
-          "buttonStrategy": "3. 按钮与虚线保留策略：",
-          "progressiveDisclosure": "4. 渐进式披露分层：",
-          "progressiveDisclosureDesc": "L1 核心参数默认直出；L2 次级选项使用 DisclosureSection（卡片内优先 variant='plain' 避免边框嵌套）并展示已修改计数；L3 专家级编排收进二级页或 Sheet。"
+          "buttonStrategy": "3. 按钮使用策略："
         }
       },
       "table": {
@@ -1580,14 +1573,14 @@
         },
         "tableDesignSpec": "表格设计规范与代码模板",
         "spec": {
-          "container": "表格容器统一复用 DataTableFrame，默认使用极简 1px 细实线（",
+          "container": "表格容器必须统一使用带有虚线边框的容器，即类名：",
           "headerBg": "表头背景设为",
           "headerStyle": "。表头表项字号统一为小字粗体",
-          "cellDivider": "行与行之间使用 1px 细实线分隔（",
+          "cellDivider": "单元格行与列之间使用虚线分割（",
           "rowHover": "）。表格行悬浮交互采用温和过渡色",
           "monoFont": "编码、主键或唯一 ID 类字段一律采用等宽字体呈现：",
-          "badgeStyle": "状态标签统一复用 StatusBadge（",
-          "badgeStyle2": "），通过语义 tone 自动适配亮/暗色主题，禁止手写硬编码色值。",
+          "badgeStyle": "状态标签（Badge）尽量圆角化（",
+          "badgeStyle2": "），搭配浅色背景与状态圆点，呈现高对比度的清晰视觉效果。",
           "rowActions": "表格及列表行内操作统一使用纯图标控件（",
           "rowActions2": "），表头与单元格居中对齐并保持单行紧凑排列，同时配备 Tooltip 与无障碍标签。"
         }
@@ -1603,8 +1596,8 @@
         "dbStatus": "连接池自动维护中，最大连接数限制为 100",
         "dashboardDesignSpec": "指标卡片 & 仪表盘设计规范",
         "spec": {
-          "dashedBorder": "指标卡片默认采用 1px 细实线与无阴影（",
-          "dashedBorder2": "）；虚线边框仅保留给空态、加载占位、拖拽槽位与次级添加按钮。",
+          "dashedBorder": "指标卡片统一采用",
+          "dashedBorder2": "作为边框和投影。",
           "headerLayout": "头部使用",
           "headerLayout2": "布局，左侧为标题小字，右侧为直接呈现的 Lucide 图标。",
           "valueStyle": "数值强调使用且仅使用",

@@ -12,9 +12,6 @@ export interface KeyValueItem {
 export interface KeyValueGridProps {
   items: KeyValueItem[];
   columns?: 1 | 2 | 3 | 4;
-  /** Render hairline borders on items (defaults to true unless `dashed={false}`). */
-  bordered?: boolean;
-  /** Legacy alias: `false` disables borders; `true` renders dashed borders. */
   dashed?: boolean;
   compact?: boolean;
   className?: string;
@@ -36,14 +33,10 @@ const COLUMN_CLASSES: Record<
 export function KeyValueGrid({
   items,
   columns = 2,
-  bordered,
-  dashed,
+  dashed = true,
   compact = false,
   className,
 }: KeyValueGridProps) {
-  const showBorder = bordered ?? dashed !== false;
-  const useDashed = dashed === true;
-
   return (
     <dl
       className={cn(
@@ -58,15 +51,8 @@ export function KeyValueGrid({
           key={index}
           className={cn(
             'flex flex-col gap-1 rounded-lg px-3 py-2.5',
-            showBorder &&
-              (useDashed
-                ? 'border border-dashed bg-muted/20'
-                : 'border bg-muted/20'),
-            compact &&
-              cn(
-                'gap-0 rounded-none border-b px-0 py-1',
-                useDashed && 'border-dashed',
-              ),
+            dashed && 'border border-dashed bg-muted/20',
+            compact && 'gap-0 rounded-none border-b border-dashed px-0 py-1',
             item.fullWidth && 'sm:col-span-full',
           )}
         >

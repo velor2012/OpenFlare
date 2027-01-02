@@ -139,7 +139,7 @@ export function ErrorDisplay({
           <summary className='cursor-pointer text-xs text-muted-foreground hover:text-foreground'>
             {rt('view_error_details_9e7e4e37')}
           </summary>
-          <pre className='mt-2 overflow-auto rounded-lg border bg-muted/40 p-4 text-xs'>
+          <pre className='mt-2 overflow-auto rounded-lg border border-dashed bg-muted p-4 text-xs'>
             {error.stack}
           </pre>
         </details>

@@ -241,7 +241,7 @@ export function DistributionDialog({
         className='sm:max-w-5xl md:max-w-6xl p-0 gap-0 overflow-hidden'
         data-testid='ip-profile-distribution-dialog'
       >
-        <DialogHeader className='border-b px-5 py-4'>
+        <DialogHeader className='border-b border-dashed px-5 py-4'>
           <DialogTitle>{t('detailTitle')}</DialogTitle>
           <DialogDescription>
             <span className='font-mono tabular-nums text-foreground'>
@@ -252,7 +252,7 @@ export function DistributionDialog({
 
         <div className='grid gap-0 lg:h-[620px] lg:grid-cols-[minmax(340px,44%)_minmax(0,56%)] lg:divide-x'>
           {/* 左栏：设备信息（OS + 浏览器 + 无限滚动 UA） */}
-          <div className='flex min-h-0 min-w-0 flex-col gap-4 border-b p-5 lg:h-full lg:border-b-0'>
+          <div className='flex min-h-0 min-w-0 flex-col gap-4 border-b border-dashed p-5 lg:h-full lg:border-b-0'>
             <div className='flex shrink-0 items-center justify-between gap-2'>
               <h3 className='text-sm font-semibold'>{t('deviceSection')}</h3>
               <span className='text-xs text-muted-foreground'>

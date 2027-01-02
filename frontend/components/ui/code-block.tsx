@@ -46,12 +46,12 @@ export function CodeBlock({
   return (
     <div
       className={cn(
-        'relative my-4 overflow-hidden rounded-xl border bg-muted/30',
+        'relative my-4 overflow-hidden rounded-xl border border-dashed bg-muted/40',
         className,
       )}
       {...props}
     >
-      <div className='flex items-center justify-between border-b bg-muted/50 px-4 py-2'>
+      <div className='flex items-center justify-between border-b border-dashed bg-muted/60 px-4 py-2'>
         <span className='font-mono text-[11px] uppercase tracking-wider text-muted-foreground'>
           {language}
         </span>

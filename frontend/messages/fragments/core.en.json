@@ -14,11 +14,7 @@
     "loadFailed": "Load failed",
     "previousPage": "Previous page",
     "nextPage": "Next page",
-    "refresh": "Refresh",
-    "moreOptions": "More options",
-    "lessOptions": "Fewer options",
-    "modifiedCount": "{count} modified",
-    "hasValidationError": "Validation error"
+    "refresh": "Refresh"
   },
   "contexts": {
     "adminUsers": {

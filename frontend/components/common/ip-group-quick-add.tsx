@@ -15,6 +15,7 @@ import {
 } from '@/components/common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -184,11 +185,11 @@ export function IPGroupQuickAddBody({
           <p className='text-xs font-medium text-muted-foreground'>
             {t('alreadyIn')}
           </p>
-          <div className='divide-y overflow-hidden rounded-md border'>
+          <Card className='gap-0 divide-y divide-dashed overflow-hidden rounded-md py-0'>
             {matchedGroups.map((group) => (
               <div
                 key={group.id}
-                className='flex items-center justify-between gap-2 bg-card px-2.5 py-2'
+                className='flex items-center justify-between gap-2 px-2.5 py-2'
               >
                 <div className='min-w-0'>
                   <p className='truncate text-xs font-medium'>{group.name}</p>
@@ -221,7 +222,7 @@ export function IPGroupQuickAddBody({
                 )}
               </div>
             ))}
-          </div>
+          </Card>
         </div>
       ) : (
         <p className='rounded-md bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground'>
@@ -229,7 +230,7 @@ export function IPGroupQuickAddBody({
         </p>
       )}
 
-      <div className='space-y-2 border-t pt-2.5'>
+      <div className='space-y-2 border-t border-dashed pt-2.5'>
         <p className='text-xs font-medium text-muted-foreground'>
           {t('addToOther')}
         </p>

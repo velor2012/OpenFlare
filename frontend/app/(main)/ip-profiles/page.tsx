@@ -46,8 +46,10 @@ import {
   SheetTitle,
   SheetContent,
 } from '@/components/ui/sheet';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   AccessLogService,
@@ -81,7 +83,7 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
   const requestCount = formatCompactCount(scope.row.total_requests, fmt);
   return (
     <Tabs defaultValue='risk' className='flex h-full min-h-0 flex-col gap-0'>
-      <div className='shrink-0 border-b bg-card px-4 pt-3.5 pb-3'>
+      <div className='shrink-0 border-b border-dashed bg-card px-4 pt-3.5 pb-3'>
         <div className='flex items-start justify-between gap-2'>
           <div className='min-w-0 flex-1'>
             <div className='flex items-center gap-1'>
@@ -191,7 +193,7 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
                 <Button
                   type='button'
                   size='sm'
-                  variant='outline'
+                  variant='dashed'
                   className='flex-1 whitespace-nowrap'
                   aria-expanded={quickAddOpen}
                   aria-controls='ip-profile-quick-add-panel'
@@ -230,7 +232,7 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
                   ip={scope.row.remote_addr}
                   enabled={quickAddOpen}
                 />
-                <div className='mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-xs'>
+                <div className='mt-3 flex items-center justify-between gap-2 border-t border-dashed pt-2.5 text-xs'>
                   <span className='text-muted-foreground'>
                     {t('groupInstantHint')}
                   </span>
@@ -251,7 +253,7 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
 
       <TabsList
         variant='line'
-        className='w-full shrink-0 justify-start gap-4 border-b px-4'
+        className='w-full shrink-0 justify-start gap-4 border-b border-dashed px-4'
       >
         <TabsTrigger value='risk'>{t('portrait')}</TabsTrigger>
         <TabsTrigger
@@ -474,10 +476,10 @@ function Profiles({
         ) : (
           <>
             {hasUnavailableAssessment && (
-              <div
+              <Alert
                 role='status'
                 data-testid='ip-profile-assessment-unavailable'
-                className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-foreground'
+                className='flex flex-wrap items-center justify-between gap-2 border-warning/40 bg-warning/5 px-3 py-2 text-xs text-foreground'
               >
                 <span className='flex min-w-0 items-center gap-2'>
                   <AlertCircle className='size-4 shrink-0 text-warning' />
@@ -485,7 +487,7 @@ function Profiles({
                 </span>
                 <Button
                   type='button'
-                  variant='outline'
+                  variant='dashed'
                   size='xs'
                   data-testid='ip-profile-assessment-retry'
                   disabled={result.isFetching}
@@ -494,7 +496,7 @@ function Profiles({
                   <RefreshCw className='size-3' />
                   {tc('retry')}
                 </Button>
-              </div>
+              </Alert>
             )}
             <div className='grid flex-1 min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_clamp(19rem,32%,25rem)]'>
               <ProfileList
@@ -523,8 +525,10 @@ function Profiles({
                 </Sheet>
               ) : (
                 active && (
-                  <aside className='flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card'>
-                    {active}
+                  <aside className='flex min-h-0 min-w-0 flex-col'>
+                    <Card className='flex min-h-0 flex-1 flex-col gap-0 overflow-hidden rounded-lg py-0'>
+                      {active}
+                    </Card>
                   </aside>
                 )
               )}

@@ -14,11 +14,7 @@
     "loadFailed": "Загрузка не удалась",
     "previousPage": "Предыдущая страница",
     "nextPage": "Следующая страница",
-    "refresh": "Обновить",
-    "moreOptions": "Дополнительные параметры",
-    "lessOptions": "Меньше параметров",
-    "modifiedCount": "Изменено: {count}",
-    "hasValidationError": "Ошибка проверки"
+    "refresh": "Обновить"
   },
   "contexts": {
     "adminUsers": {
