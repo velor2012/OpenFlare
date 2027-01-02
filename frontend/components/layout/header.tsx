@@ -161,8 +161,11 @@ export function SiteHeader({
             </Button>
 
             <Button
+              type='button'
               variant='ghost'
               size='icon'
+              aria-pressed={isFullWidth}
+              data-testid='header-full-width-toggle'
               className='size-9 text-muted-foreground hover:text-foreground'
               onClick={() => onToggleFullWidth?.(!isFullWidth)}
             >

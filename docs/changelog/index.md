@@ -26,6 +26,8 @@ sidebar: false
 
 ## [Unreleased]
 
+- 修复顶栏内容区全宽切换按钮未持久化状态的问题：使用浏览器 `localStorage` 记录全宽偏好并支持多标签页同步，刷新页面后保持上次选择。
+
 - 撤销 `f2c47cf80` 与 `38865bfb1` 的实线边框设计语言改动，恢复全站统一的扁平虚线无阴影风格（`Card`、`DataTableFrame`、`SearchInput`、`KeyValueGrid`、`Popover`、`Alert`、`TemporalEvidence`、`CodeBlock`、`DocsTable`、`HtmlEditorWorkspace` 与 `/admin/demo`），并将 IP 画像（`/ip-profiles`）及 `IPGroupQuickAddBody` 中手写的面板、信号列表卡片、混合流量提示与评分不可用提示迁移为复用 `Card` 与 `Alert` 共享组件。
 
 - 修复 IP 画像（`/ip-profiles`）页面长时间停留后风险分可能全部变为 `-1` 以及分布详情弹窗图表异常的问题：后端评分读取预算由 `150ms` 放宽至 `1s`，不再因读取后恰好超时而丢弃已返回的有效评分，并补齐超预算日志；前端关闭 `refetchOnReconnect` 防止静默重拉覆盖已显示分数，在出现 `unavailable` 状态时展示提示与重试按钮；修复操作系统环形图 tooltip 被中心数字遮挡并钳制在左上角的问题，并统一在访问统计、设备分析与分布详情弹窗中将超过 `10,000` 的数字缩写为 `k`/`m`/`b`（悬停保留精确值）。
