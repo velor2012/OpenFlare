@@ -4,13 +4,18 @@
 package node
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	cpnode "github.com/Rain-kl/OpenFlare/internal/controlplane/node"
+	"github.com/Rain-kl/OpenFlare/internal/infra/settings"
+	"github.com/Rain-kl/OpenFlare/internal/model"
 	analyticsmodel "github.com/Rain-kl/OpenFlare/internal/model/analytics"
 	"github.com/Rain-kl/OpenFlare/internal/repository/logstore"
 	"github.com/Rain-kl/OpenFlare/internal/testhelper"
@@ -56,7 +61,7 @@ func TestFleetNodeTrafficAlignsWithHeartbeatBuckets(t *testing.T) {
 			"a": {1500: {}, 1650: {}, 1950: {}},
 		},
 	}
-	row := buildFleetNodeRow(cpnode.OpenFlareNode{NodeID: "a"}, make([]FleetTrendPoint, spec.bucketCount), in, &FleetObservabilitySummary{}, &fleetOnlineAccum{})
+	row := buildFleetNodeRow(cpnode.OpenFlareNode{NodeID: "a"}, make([]FleetTrendPoint, spec.bucketCount), defaultFleetThresholds(), in, &FleetObservabilitySummary{}, &fleetOnlineAccum{})
 	assert.Equal(t, []string{"online", "online", "offline", "online"}, row.UptimeSegments)
 	require.NotNil(t, row.UptimePercent)
 	assert.Equal(t, 75.0, *row.UptimePercent)
@@ -68,38 +73,140 @@ func TestFleetNodeTrafficAlignsWithHeartbeatBuckets(t *testing.T) {
 
 func TestClassifyFleetNodeHealth(t *testing.T) {
 	f64 := func(v float64) *float64 { return &v }
+	defaults := defaultFleetThresholds()
 
-	state, issues := classifyFleetNodeHealth(nodeStatusOffline, edgeStatusUnknown, 0, 0, nil, nil, nil, 0, nil, nil, 0, nil, 0)
+	state, issues := classifyFleetNodeHealth(nodeStatusOffline, edgeStatusUnknown, 0, 0, nil, nil, nil, 0, nil, nil, 0, nil, 0, defaults)
 	assert.Equal(t, fleetHealthOffline, state)
 	assert.Equal(t, []string{"offline"}, issues)
 
-	state, issues = classifyFleetNodeHealth(nodeStatusQuarantined, edgeStatusHealthy, 0, 0, f64(10), f64(20), f64(30), 0, nil, nil, 0, nil, 0)
+	state, issues = classifyFleetNodeHealth(nodeStatusQuarantined, edgeStatusHealthy, 0, 0, f64(10), f64(20), f64(30), 0, nil, nil, 0, nil, 0, defaults)
 	assert.Equal(t, fleetHealthQuarantined, state)
 	assert.Equal(t, []string{"quarantined"}, issues)
 
-	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(40), f64(92.4), f64(30), 100, f64(99.9), f64(30), 100, f64(18), 80)
+	// Default resource warning is 90% and critical is 95%: 78% stays healthy, 92.4% warns, 96% is critical.
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(40), f64(78.0), f64(30), 100, f64(99.9), f64(30), 100, f64(18), 80, defaults)
+	assert.Equal(t, fleetHealthHealthy, state)
+	assert.Empty(t, issues)
+
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(40), f64(92.4), f64(30), 100, f64(99.9), f64(30), 100, f64(18), 80, defaults)
+	assert.Equal(t, fleetHealthWarning, state)
+	assert.Contains(t, issues, "memory_warning")
+
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(40), f64(96.0), f64(30), 100, f64(99.9), f64(30), 100, f64(18), 80, defaults)
 	assert.Equal(t, fleetHealthCritical, state)
 	assert.Contains(t, issues, "memory_critical")
 
-	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(78), f64(50), f64(30), 50, f64(99.3), f64(30), 50, f64(20), 40)
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(91), f64(50), f64(30), 50, f64(99.3), f64(30), 50, f64(20), 40, defaults)
 	assert.Equal(t, fleetHealthWarning, state)
 	assert.Contains(t, issues, "cpu_warning")
 	assert.Contains(t, issues, "error_rate_warning")
 
 	// Normal edge and origin RTT stay healthy regardless of long-lived/LLM request durations.
-	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(32), f64(41), f64(28), 100, f64(99.95), f64(62.6), 100, f64(18.4), 60)
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(32), f64(41), f64(28), 100, f64(99.95), f64(62.6), 100, f64(18.4), 60, defaults)
 	assert.Equal(t, fleetHealthHealthy, state)
 	assert.Empty(t, issues)
 
 	// High origin RTT with sufficient samples raises latency_high warning.
-	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(32), f64(41), f64(28), 100, f64(99.95), f64(40), 100, f64(280), 25)
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(32), f64(41), f64(28), 100, f64(99.95), f64(40), 100, f64(280), 25, defaults)
 	assert.Equal(t, fleetHealthWarning, state)
 	assert.Contains(t, issues, "latency_high")
 
 	// Low-sample RTT spike does not flip node health to warning.
-	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(32), f64(41), f64(28), 100, f64(99.95), f64(40), 100, f64(400), 5)
+	state, issues = classifyFleetNodeHealth(nodeStatusOnline, edgeStatusHealthy, 0, 0, f64(32), f64(41), f64(28), 100, f64(99.95), f64(40), 100, f64(400), 5, defaults)
 	assert.Equal(t, fleetHealthHealthy, state)
 	assert.Empty(t, issues)
+}
+
+func TestUpdateAndLoadFleetThresholds(t *testing.T) {
+	conn := setupNodePageDB(t, 0)
+	t.Cleanup(clearFleetStreamCache)
+	ctx := context.Background()
+
+	// Missing key falls back to 90/95 defaults.
+	initial, err := GetFleetThresholds(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 90.0, initial.CPUWarningPct)
+	assert.Equal(t, 95.0, initial.CPUCriticalPct)
+	assert.Equal(t, 90.0, initial.MemoryWarningPct)
+	assert.Equal(t, 95.0, initial.MemoryCriticalPct)
+
+	// Invalid thresholds are rejected across boundary cases.
+	for name, mutate := range map[string]func(*FleetThresholds){
+		"warn_eq_crit":      func(th *FleetThresholds) { th.MemoryWarningPct = 95; th.MemoryCriticalPct = 95 },
+		"zero_warn":         func(th *FleetThresholds) { th.CPUWarningPct = 0 },
+		"negative_load":     func(th *FleetThresholds) { th.LoadWarningPerCore = -1 },
+		"nan_latency":       func(th *FleetThresholds) { th.LatencyWarningMs = math.NaN() },
+		"inf_latency":       func(th *FleetThresholds) { th.LatencyWarningMs = math.Inf(1) },
+		"latency_over_max":  func(th *FleetThresholds) { th.LatencyWarningMs = 60001 },
+		"slo_le_crit":       func(th *FleetThresholds) { th.SuccessRateCritPct = 99.6; th.SuccessRateSLOPct = 99.5 },
+		"resource_over_100": func(th *FleetThresholds) { th.StorageCriticalPct = 101 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := initial
+			mutate(&bad)
+			_, err := UpdateFleetThresholds(ctx, bad)
+			require.Error(t, err)
+			assert.True(t, IsValidationError(err))
+		})
+	}
+
+	// Seed row with custom description; updating value must preserve description.
+	require.NoError(t, conn.Save(&model.SystemConfig{
+		Key:         model.ConfigKeyNodeObservabilityThresholds,
+		Value:       `{"cpu_warning_pct":88}`,
+		Type:        "system",
+		Visibility:  model.ConfigVisibilityHidden,
+		Description: "keep-my-description",
+	}).Error)
+	require.NoError(t, settings.InvalidateSystemConfigCache(ctx, model.ConfigKeyNodeObservabilityThresholds))
+
+	// Partial legacy JSON merges missing fields with defaults.
+	merged, err := GetFleetThresholds(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 88.0, merged.CPUWarningPct)
+	assert.Equal(t, 95.0, merged.CPUCriticalPct)
+	assert.Equal(t, 90.0, merged.MemoryWarningPct)
+
+	// Corrupt JSON falls back to defaults.
+	require.NoError(t, conn.Model(&model.SystemConfig{}).
+		Where("key = ?", model.ConfigKeyNodeObservabilityThresholds).
+		Update("value", "{bad-json").Error)
+	require.NoError(t, settings.InvalidateSystemConfigCache(ctx, model.ConfigKeyNodeObservabilityThresholds))
+	assert.Equal(t, defaultFleetThresholds(), loadFleetThresholds(ctx))
+
+	// Valid update persists and preserves description.
+	custom := initial
+	custom.MemoryWarningPct = 82.5
+	custom.MemoryCriticalPct = 96
+	custom.LatencyWarningMs = 300
+	saved, err := UpdateFleetThresholds(ctx, custom)
+	require.NoError(t, err)
+	assert.Equal(t, custom, saved)
+	loaded, err := GetFleetThresholds(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, custom, loaded)
+
+	var row model.SystemConfig
+	require.NoError(t, conn.Where("key = ?", model.ConfigKeyNodeObservabilityThresholds).First(&row).Error)
+	assert.Equal(t, "keep-my-description", row.Description)
+
+	// HTTP handler round-trip and validation error.
+	r := testhelper.NewTestGinEngine()
+	r.GET("/api/v1/d/nodes/observability/thresholds", GetObservabilityThresholdsHandler)
+	r.PUT("/api/v1/d/nodes/observability/thresholds", UpdateObservabilityThresholdsHandler)
+
+	getRec := httptest.NewRecorder()
+	r.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/v1/d/nodes/observability/thresholds", nil))
+	assert.Equal(t, http.StatusOK, getRec.Code)
+	assert.Contains(t, getRec.Body.String(), `"memory_warning_pct":82.5`)
+
+	invalidBody, _ := json.Marshal(FleetThresholds{CPUWarningPct: 95, CPUCriticalPct: 90})
+	badRec := httptest.NewRecorder()
+	badReq := httptest.NewRequest(http.MethodPut, "/api/v1/d/nodes/observability/thresholds", bytes.NewReader(invalidBody))
+	badReq.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(badRec, badReq)
+	assert.Equal(t, http.StatusBadRequest, badRec.Code)
+	assert.Contains(t, badRec.Body.String(), errInvalidObservabilityThresholds)
 }
 
 func TestIndexRecentHealthByNodeSumsAcrossBucketsAndFiltersScope(t *testing.T) {

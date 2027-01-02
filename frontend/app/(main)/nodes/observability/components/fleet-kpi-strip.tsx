@@ -18,6 +18,8 @@ import {
   formatCompact,
   formatNumber,
   formatPercentValue,
+  formatThresholdNumber,
+  hasUniformResourceThresholds,
 } from './fleet-utils';
 
 function MiniSparkline({
@@ -166,7 +168,7 @@ export function FleetKpiStrip({
         <div className='flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground'>
           <span>{t('kpi.successTitle')}</span>
           <StatusBadge tone='neutral'>
-            {t('kpi.sloBadge', { value: slo.toFixed(1) })}
+            {t('kpi.sloBadge', { value: formatThresholdNumber(slo) })}
           </StatusBadge>
         </div>
         <div className='flex items-baseline justify-between gap-2'>
@@ -375,10 +377,16 @@ export function FleetKpiStrip({
           </StatusBadge>
         </div>
         <div className='text-xs text-muted-foreground tabular-nums'>
-          {t('kpi.resourceThreshold', {
-            warn: thresholds.cpu_warning_pct,
-            crit: thresholds.cpu_critical_pct,
-          })}
+          {hasUniformResourceThresholds(thresholds)
+            ? t('kpi.resourceThreshold', {
+                warn: thresholds.cpu_warning_pct,
+                crit: thresholds.cpu_critical_pct,
+              })
+            : t('kpi.resourceThresholdCustom', {
+                cpu: `${thresholds.cpu_warning_pct}/${thresholds.cpu_critical_pct}`,
+                mem: `${thresholds.memory_warning_pct}/${thresholds.memory_critical_pct}`,
+                disk: `${thresholds.storage_warning_pct}/${thresholds.storage_critical_pct}`,
+              })}
         </div>
       </button>
     </section>

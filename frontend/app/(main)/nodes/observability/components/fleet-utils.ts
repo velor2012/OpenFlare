@@ -130,17 +130,87 @@ export function requestHealthColors(
   return requestColors.healthy;
 }
 
+export const DEFAULT_FLEET_THRESHOLDS: NodeFleetThresholds = {
+  cpu_warning_pct: 90,
+  cpu_critical_pct: 95,
+  memory_warning_pct: 90,
+  memory_critical_pct: 95,
+  storage_warning_pct: 90,
+  storage_critical_pct: 95,
+  load_warning_per_core: 1,
+  load_critical_per_core: 1.5,
+  success_rate_slo_pct: 99.5,
+  success_rate_critical_pct: 99,
+  latency_warning_ms: 250,
+};
+
+export function formatThresholdNumber(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  return Number(value.toPrecision(12)).toString();
+}
+
+export function formatIssueTag(
+  tag: string,
+  thresholds: NodeFleetThresholds,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): string {
+  switch (tag) {
+    case 'cpu_critical':
+      return t(`issues.${tag}`, {
+        value: formatThresholdNumber(thresholds.cpu_critical_pct),
+      });
+    case 'cpu_warning':
+      return t(`issues.${tag}`, {
+        value: formatThresholdNumber(thresholds.cpu_warning_pct),
+      });
+    case 'memory_critical':
+      return t(`issues.${tag}`, {
+        value: formatThresholdNumber(thresholds.memory_critical_pct),
+      });
+    case 'memory_warning':
+      return t(`issues.${tag}`, {
+        value: formatThresholdNumber(thresholds.memory_warning_pct),
+      });
+    case 'storage_critical':
+      return t(`issues.${tag}`, {
+        value: formatThresholdNumber(thresholds.storage_critical_pct),
+      });
+    case 'storage_warning':
+      return t(`issues.${tag}`, {
+        value: formatThresholdNumber(thresholds.storage_warning_pct),
+      });
+    case 'error_rate_critical': {
+      const critRate = thresholds.success_rate_critical_pct ?? 99;
+      const errPct = Math.max(0, 100 - critRate);
+      return t(`issues.${tag}`, { value: formatThresholdNumber(errPct) });
+    }
+    default:
+      return t(`issues.${tag}`);
+  }
+}
+
+export function hasUniformResourceThresholds(
+  thresholds: NodeFleetThresholds,
+): boolean {
+  return (
+    thresholds.cpu_warning_pct === thresholds.memory_warning_pct &&
+    thresholds.cpu_warning_pct === thresholds.storage_warning_pct &&
+    thresholds.cpu_critical_pct === thresholds.memory_critical_pct &&
+    thresholds.cpu_critical_pct === thresholds.storage_critical_pct
+  );
+}
+
 export function isResourceAlertNode(
   node: NodeFleetRow,
-  warnThreshold: number,
+  thresholds: NodeFleetThresholds,
 ): boolean {
   return (
     (node.cpu_usage_percent != null &&
-      node.cpu_usage_percent >= warnThreshold) ||
+      node.cpu_usage_percent >= thresholds.cpu_warning_pct) ||
     (node.memory_usage_percent != null &&
-      node.memory_usage_percent >= warnThreshold) ||
+      node.memory_usage_percent >= thresholds.memory_warning_pct) ||
     (node.storage_usage_percent != null &&
-      node.storage_usage_percent >= warnThreshold)
+      node.storage_usage_percent >= thresholds.storage_warning_pct)
   );
 }
 
@@ -176,14 +246,14 @@ export function filterAndSortFleetNodes(
     search: string;
     sortKey: FleetSortKey;
     sortDir: 'asc' | 'desc';
-    warnThreshold: number;
+    thresholds: NodeFleetThresholds;
   },
 ): NodeFleetRow[] {
   let list = nodes;
   if (options.filter === 'anomaly') {
     list = list.filter(isAnomalyNode);
   } else if (options.filter === 'resource') {
-    list = list.filter((n) => isResourceAlertNode(n, options.warnThreshold));
+    list = list.filter((n) => isResourceAlertNode(n, options.thresholds));
   } else if (options.filter === 'offline') {
     list = list.filter(
       (n) => n.status === 'offline' || n.status === 'quarantined',

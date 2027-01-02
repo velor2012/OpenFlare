@@ -32,6 +32,8 @@ func registerOpenFlareNodeRoutes(apiGroup *gin.RouterGroup) {
 	{
 		nodeRoute.GET("/page", node.ListNodePageHandler)
 		nodeRoute.GET("/observability/events", node.StreamFleetObservabilityHandler)
+		nodeRoute.GET("/observability/thresholds", node.GetObservabilityThresholdsHandler)
+		nodeRoute.PUT("/observability/thresholds", node.UpdateObservabilityThresholdsHandler)
 		nodeRoute.GET("/:id", node.GetNodeHandler)
 		nodeRoute.GET("/bootstrap-token", node.GetBootstrapTokenHandler)
 		nodeRoute.POST("/bootstrap-token/rotate", node.RotateBootstrapTokenHandler)

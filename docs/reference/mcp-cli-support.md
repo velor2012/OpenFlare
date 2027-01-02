@@ -191,6 +191,7 @@ OIDC 规则的认证信息在 `site_get` 中仅显示 `auth_mode: "oidc"` 和会
 | `openflare_node_control`<br/>`POST /nodes/{node_record_id}/control` | **MCP + CLI（新增聚合）** | `nodes:write` · write<br/>`node control` | 聚合替代 `quarantine` + `force_sync` + `edge_restart` + `agent_update`（`action` 强枚举切换） |
 | `GET /d/nodes/observability/events`（控制台 SSE） | 保留在控制台（不开放自动化） | 会话 Cookie（管理员） | 「节点观察」页长连接 SSE 聚合流，推送在线率、成功率、RPS、延迟与资源水位；自动化侧已由 `openflare_node_list`（`include_health=true`）与 `openflare_node_metrics` 覆盖 |
 | `GET /d/nodes/{id}/observability/events`（控制台 SSE） | 保留在控制台（不开放自动化） | 会话 Cookie（管理员） | 单节点观察抽屉长连接 SSE 流；自动化侧按需读取快照使用 `openflare_node_metrics` |
+| `GET /d/nodes/observability/thresholds`、`PUT /d/nodes/observability/thresholds` | 保留在控制台（不开放自动化） | 会话 Cookie（管理员） | 全局节点观察与站内信告警阈值配置（对应 `node_observability_thresholds` 系统配置），属控制台全局参数设置 |
 
 #### 性能策略与延迟探测（现行 6 个：MCP 6 / CLI 6；原始基线 11 个）
 

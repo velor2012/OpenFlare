@@ -18,7 +18,11 @@ import type {
 } from '@/lib/services/openflare';
 import { cn } from '@/lib/utils';
 
-import { formatBucketTick, formatCompact } from './fleet-utils';
+import {
+  formatBucketTick,
+  formatCompact,
+  formatThresholdNumber,
+} from './fleet-utils';
 
 export function FleetTrendCharts({
   trends,
@@ -307,7 +311,7 @@ export function FleetTrendCharts({
             symbol: 'none',
             lineStyle: { type: 'dashed', color: palette.series[2], width: 1.2 },
             label: {
-              formatter: `SLO ${slo.toFixed(1)}%`,
+              formatter: `SLO ${formatThresholdNumber(slo)}%`,
               color: palette.series[2],
               fontSize: 10,
               position: 'insideStartTop',
@@ -387,7 +391,7 @@ export function FleetTrendCharts({
         icon={ShieldCheck}
         title={t('successTitle')}
         description={t('successDesc', {
-          slo: thresholds.success_rate_slo_pct.toFixed(1),
+          slo: formatThresholdNumber(thresholds.success_rate_slo_pct),
         })}
         className='xl:col-span-4'
       >

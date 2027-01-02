@@ -373,6 +373,51 @@ func StreamFleetObservabilityHandler(c *gin.Context) {
 	})
 }
 
+// GetObservabilityThresholdsHandler returns the active node observability and alert thresholds.
+// @Summary 获取节点观察告警阈值
+// @Description 返回节点观察页与站内信告警共用的阈值配置，需要管理员权限
+// @Tags openflare-node
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} response.Any{data=node.FleetThresholds} "告警阈值配置"
+// @Failure 401 {object} response.Any "未登录"
+// @Failure 404 {object} response.Any "无权限或不存在"
+// @Failure 500 {object} response.Any "内部错误"
+// @Router /api/v1/d/nodes/observability/thresholds [get]
+func GetObservabilityThresholdsHandler(c *gin.Context) {
+	thresholds, err := GetFleetThresholds(c.Request.Context())
+	if handleLogicError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, response.OK(thresholds))
+}
+
+// UpdateObservabilityThresholdsHandler updates the node observability and alert thresholds.
+// @Summary 更新节点观察告警阈值
+// @Description 校验并持久化节点观察页与站内信告警共用的阈值配置，需要管理员权限
+// @Tags openflare-node
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param body body node.FleetThresholds true "告警阈值配置"
+// @Success 200 {object} response.Any{data=node.FleetThresholds} "更新后的告警阈值配置"
+// @Failure 400 {object} response.Any "参数错误"
+// @Failure 401 {object} response.Any "未登录"
+// @Failure 404 {object} response.Any "无权限或不存在"
+// @Failure 500 {object} response.Any "内部错误"
+// @Router /api/v1/d/nodes/observability/thresholds [put]
+func UpdateObservabilityThresholdsHandler(c *gin.Context) {
+	var input FleetThresholds
+	if !httpx.BindJSON(c, &input) {
+		return
+	}
+	updated, err := UpdateFleetThresholds(c.Request.Context(), input)
+	if handleLogicError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, response.OK(updated))
+}
+
 // StreamNodeObservabilityHandler streams single-node observability snapshots via SSE.
 // @Summary 订阅单节点观察详情流
 // @Description 通过 SSE 推送指定节点的实时指标快照、健康事件与趋势数据，需要管理员权限

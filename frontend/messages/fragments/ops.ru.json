@@ -1090,7 +1090,8 @@
       "resourceThreshold": "Пороги: ≥{warn}% предупреждение / ≥{crit}% крит.",
       "cpuCount": "CPU {count}",
       "memCount": "ОЗУ {count}",
-      "diskCount": "Диск {count}"
+      "diskCount": "Диск {count}",
+      "resourceThresholdCustom": "Пороги: CPU {cpu}% · Память {mem}% · Диск {disk}%"
     },
     "charts": {
       "trafficTitle": "Динамика RPS и сетевого RTT кластера",
@@ -1115,7 +1116,8 @@
       "overWarn": "Выше {warn}%: {count}",
       "allHealthyRange": "В пределах нормы",
       "thresholdRef": "Предупр. {warn}% / Крит. {crit}%",
-      "noSeriesData": "Нет выборок за выбранный период"
+      "noSeriesData": "Нет выборок за выбранный период",
+      "waterlineDescCustom": "Среднее по активным узлам с индивидуальными порогами для каждой метрики."
     },
     "table": {
       "title": "Матрица состояния узлов",
@@ -1187,13 +1189,13 @@
       "offline": "Не в сети",
       "quarantined": "Изолирован",
       "edge_unhealthy": "Edge сбой",
-      "cpu_critical": "CPU ≥90%",
-      "cpu_warning": "CPU ≥75%",
-      "memory_critical": "ОЗУ ≥90%",
-      "memory_warning": "ОЗУ ≥75%",
-      "storage_critical": "Диск ≥90%",
-      "storage_warning": "Диск ≥75%",
-      "error_rate_critical": "5xx ≥1% (1 ч)",
+      "cpu_critical": "CPU ≥{value}%",
+      "cpu_warning": "CPU ≥{value}%",
+      "memory_critical": "ОЗУ ≥{value}%",
+      "memory_warning": "ОЗУ ≥{value}%",
+      "storage_critical": "Диск ≥{value}%",
+      "storage_warning": "Диск ≥{value}%",
+      "error_rate_critical": "5xx ≥{value}% (1 ч)",
       "error_rate_warning": "Ниже SLO (1 ч)",
       "latency_high": "Высокий сетевой RTT (1 ч)"
     },
@@ -1239,6 +1241,47 @@
       "severityWarning": "Предупреждение",
       "severityInfo": "Инфо",
       "statusActive": "Активно"
+    },
+    "thresholdSettings": "Настройка порогов оповещений",
+    "thresholdsDialog": {
+      "title": "Настройка порогов оповещений",
+      "description": "Общие пороги для раздела наблюдения за узлами и входящих уведомлений. Изменения вступают в силу со следующего цикла оценки.",
+      "loading": "Загрузка текущих порогов",
+      "loadError": "Не удалось загрузить пороги оповещений",
+      "saveSuccess": "Пороги оповещений обновлены",
+      "saveError": "Не удалось сохранить пороги оповещений",
+      "resetDefaults": "Сбросить по умолчанию",
+      "cancel": "Отмена",
+      "save": "Сохранить",
+      "saving": "Сохранение…",
+      "groups": {
+        "resources": "Использование ресурсов (%)",
+        "load": "Нагрузка системы (средняя за 5 мин на ядро)",
+        "network": "Успешность запросов и сетевая задержка"
+      },
+      "columns": {
+        "warningPct": "Предупреждение (%)",
+        "criticalPct": "Критический (%)"
+      },
+      "metrics": {
+        "cpu": "CPU",
+        "memory": "Память",
+        "storage": "Диск"
+      },
+      "fields": {
+        "loadWarning": "Предупреждение",
+        "loadCritical": "Критический",
+        "successSlo": "SLO успешности (%)",
+        "successCritical": "Критический (%)",
+        "latencyWarning": "Предупр. задержки (ms)"
+      },
+      "validation": {
+        "positiveNumber": "Все пороги должны быть корректными числами больше 0.",
+        "resourceOrder": "Пороги ресурсов должны удовлетворять условию 0 < предупреждение < критический ≤ 100.",
+        "loadOrder": "Пороги нагрузки должны удовлетворять условию 0 < предупреждение < критический ≤ {max}.",
+        "successRateOrder": "Пороги успешности должны удовлетворять условию 0 < критический < SLO ≤ 100.",
+        "latencyRange": "Порог предупреждения по задержке должен быть в диапазоне (0, {max}] ms."
+      }
     }
   }
 }

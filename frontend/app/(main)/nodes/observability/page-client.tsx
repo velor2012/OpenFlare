@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Activity, AlertTriangle, RefreshCw, Settings2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -22,6 +22,11 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   type NodeFleetObservability,
   type NodeFleetRange,
   NodeService,
@@ -33,13 +38,16 @@ import { FleetNodesTable } from './components/fleet-nodes-table';
 import { FleetResourceWaterlines } from './components/fleet-resource-waterlines';
 import { FleetTrendCharts } from './components/fleet-trend-charts';
 import {
+  DEFAULT_FLEET_THRESHOLDS,
   filterAndSortFleetNodes,
   FLEET_RANGES,
   type FleetFilterKey,
   type FleetSortKey,
+  formatIssueTag,
   isAnomalyNode,
 } from './components/fleet-utils';
 import { NodeObserveSheet } from './components/node-observe-sheet';
+import { ObservabilityThresholdsDialog } from './components/observability-thresholds-dialog';
 
 const ALL_GEOS_VALUE = '__all__';
 
@@ -60,6 +68,7 @@ export function NodeObservabilityPageClient() {
   const [sortKey, setSortKey] = useState<FleetSortKey>('severity');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null);
+  const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const tableRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -125,16 +134,7 @@ export function NodeObservabilityPageClient() {
       ),
     );
   }, [data, locale]);
-  const thresholds = data?.thresholds ?? {
-    cpu_warning_pct: 75,
-    cpu_critical_pct: 90,
-    memory_warning_pct: 75,
-    memory_critical_pct: 90,
-    storage_warning_pct: 75,
-    storage_critical_pct: 90,
-    success_rate_slo_pct: 99.5,
-    latency_warning_ms: 250,
-  };
+  const thresholds = data?.thresholds ?? DEFAULT_FLEET_THRESHOLDS;
 
   const filteredRows = useMemo(
     () =>
@@ -143,9 +143,9 @@ export function NodeObservabilityPageClient() {
         search,
         sortKey,
         sortDir,
-        warnThreshold: thresholds.cpu_warning_pct,
+        thresholds,
       }),
-    [allNodes, filter, search, sortDir, sortKey, thresholds.cpu_warning_pct],
+    [allNodes, filter, search, sortDir, sortKey, thresholds],
   );
 
   const selectedNode = useMemo(
@@ -295,22 +295,46 @@ export function NodeObservabilityPageClient() {
               />
             </label>
 
-            <Button
-              type='button'
-              variant='dashed'
-              size='icon'
-              data-testid='fleet-refresh-btn'
-              aria-label={t('refresh')}
-              onClick={reconnect}
-              className='size-8'
-            >
-              <RefreshCw
-                className={cn(
-                  'size-3.5',
-                  streamStatus === 'connecting' && 'animate-spin',
-                )}
-              />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type='button'
+                  variant='dashed'
+                  size='icon'
+                  data-testid='fleet-refresh-btn'
+                  aria-label={t('refresh')}
+                  onClick={reconnect}
+                  className='size-8'
+                >
+                  <RefreshCw
+                    className={cn(
+                      'size-3.5',
+                      streamStatus === 'connecting' && 'animate-spin',
+                    )}
+                  />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom'>{t('refresh')}</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type='button'
+                  variant='dashed'
+                  size='icon'
+                  data-testid='fleet-thresholds-btn'
+                  aria-label={t('thresholdSettings')}
+                  onClick={() => setThresholdsOpen(true)}
+                  className='size-8'
+                >
+                  <Settings2 className='size-3.5' />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom'>
+                {t('thresholdSettings')}
+              </TooltipContent>
+            </Tooltip>
           </div>
         }
       />
@@ -382,7 +406,11 @@ export function NodeObservabilityPageClient() {
                         (n) =>
                           `${n.name}${
                             n.issue_tags.length > 0
-                              ? ` (${n.issue_tags.map((tag) => t(`issues.${tag}`)).join(' / ')})`
+                              ? ` (${n.issue_tags
+                                  .map((tag) =>
+                                    formatIssueTag(tag, thresholds, t),
+                                  )
+                                  .join(' / ')})`
                               : ''
                           }`,
                       )
@@ -471,6 +499,18 @@ export function NodeObservabilityPageClient() {
         generatedAt={data?.generated_at}
         live={live}
         onClose={() => setSelectedNodeId(null)}
+      />
+
+      <ObservabilityThresholdsDialog
+        open={thresholdsOpen}
+        initialThresholds={thresholds}
+        onOpenChange={setThresholdsOpen}
+        onSaved={(nextThresholds) => {
+          setData((prev) =>
+            prev ? { ...prev, thresholds: nextThresholds } : prev,
+          );
+          reconnect();
+        }}
       />
     </PageContainer>
   );

@@ -1090,7 +1090,8 @@
       "resourceThreshold": "阈值：≥{warn}% 警告 / ≥{crit}% 危险",
       "cpuCount": "CPU {count}",
       "memCount": "内存 {count}",
-      "diskCount": "磁盘 {count}"
+      "diskCount": "磁盘 {count}",
+      "resourceThresholdCustom": "阈值：CPU {cpu}% · 内存 {mem}% · 磁盘 {disk}%"
     },
     "charts": {
       "trafficTitle": "集群 RPS 与网络 RTT 趋势",
@@ -1115,7 +1116,8 @@
       "overWarn": "{count} 台超 {warn}%",
       "allHealthyRange": "均在健康区间",
       "thresholdRef": "警告 {warn}% / 危险 {crit}%",
-      "noSeriesData": "当前时间窗口暂无采样数据"
+      "noSeriesData": "当前时间窗口暂无采样数据",
+      "waterlineDescCustom": "在线节点均值，参考线按各指标独立阈值绘制。"
     },
     "table": {
       "title": "节点健康观察列表",
@@ -1187,13 +1189,13 @@
       "offline": "离线",
       "quarantined": "已隔离",
       "edge_unhealthy": "边缘异常",
-      "cpu_critical": "CPU ≥90%",
-      "cpu_warning": "CPU ≥75%",
-      "memory_critical": "内存 ≥90%",
-      "memory_warning": "内存 ≥75%",
-      "storage_critical": "磁盘 ≥90%",
-      "storage_warning": "磁盘 ≥75%",
-      "error_rate_critical": "近 1 小时 5xx ≥1%",
+      "cpu_critical": "CPU ≥{value}%",
+      "cpu_warning": "CPU ≥{value}%",
+      "memory_critical": "内存 ≥{value}%",
+      "memory_warning": "内存 ≥{value}%",
+      "storage_critical": "磁盘 ≥{value}%",
+      "storage_warning": "磁盘 ≥{value}%",
+      "error_rate_critical": "近 1 小时 5xx ≥{value}%",
       "error_rate_warning": "近 1 小时成功率低于 SLO",
       "latency_high": "近 1 小时网络延迟偏高"
     },
@@ -1239,6 +1241,47 @@
       "severityWarning": "警告",
       "severityInfo": "信息",
       "statusActive": "活跃"
+    },
+    "thresholdSettings": "告警阈值设置",
+    "thresholdsDialog": {
+      "title": "告警阈值设置",
+      "description": "配置节点观察大盘与站内信告警共用的判定阈值，保存后于下一轮评估生效。",
+      "loading": "正在加载当前阈值配置",
+      "loadError": "加载告警阈值配置失败",
+      "saveSuccess": "告警阈值已更新",
+      "saveError": "保存告警阈值失败",
+      "resetDefaults": "恢复默认值",
+      "cancel": "取消",
+      "save": "保存设置",
+      "saving": "正在保存…",
+      "groups": {
+        "resources": "资源水位 (%)",
+        "load": "系统负载（每核 5 分钟平均负载）",
+        "network": "请求成功率与网络延迟"
+      },
+      "columns": {
+        "warningPct": "警告阈值 (%)",
+        "criticalPct": "危险阈值 (%)"
+      },
+      "metrics": {
+        "cpu": "CPU",
+        "memory": "内存",
+        "storage": "磁盘"
+      },
+      "fields": {
+        "loadWarning": "警告阈值",
+        "loadCritical": "危险阈值",
+        "successSlo": "成功率 SLO (%)",
+        "successCritical": "危险阈值 (%)",
+        "latencyWarning": "延迟警告 (ms)"
+      },
+      "validation": {
+        "positiveNumber": "所有阈值必须为大于 0 的有效数值。",
+        "resourceOrder": "资源阈值须满足 0 < 警告阈值 < 危险阈值 ≤ 100。",
+        "loadOrder": "负载阈值须满足 0 < 警告阈值 < 危险阈值 ≤ {max}。",
+        "successRateOrder": "成功率阈值须满足 0 < 危险阈值 < SLO 目标 ≤ 100。",
+        "latencyRange": "延迟警告阈值须在 (0, {max}] ms 范围内。"
+      }
     }
   }
 }

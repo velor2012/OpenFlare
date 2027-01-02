@@ -433,4 +433,202 @@ describe('NodeObservabilityPageClient (SSE)', () => {
     fireEvent.click(screen.getByTestId('fleet-refresh-btn'));
     expect(subFleet).toHaveBeenCalledTimes(2);
   });
+
+  it('opens threshold settings dialog, validates ordering, and saves updated thresholds', async () => {
+    const fleetHandlers: Array<{
+      onData: (d: NodeFleetObservability) => void;
+      onError: (reconnecting?: boolean) => void;
+    }> = [];
+    const subFleet = vi
+      .spyOn(NodeService, 'subscribeFleetObservability')
+      .mockImplementation((_range, _geo, handlers) => {
+        fleetHandlers.push(handlers);
+        return vi.fn();
+      });
+    const getThresholds = vi
+      .spyOn(NodeService, 'getObservabilityThresholds')
+      .mockResolvedValue({
+        cpu_warning_pct: 90,
+        cpu_critical_pct: 95,
+        memory_warning_pct: 90,
+        memory_critical_pct: 95,
+        storage_warning_pct: 90,
+        storage_critical_pct: 95,
+        load_warning_per_core: 1,
+        load_critical_per_core: 1.5,
+        success_rate_slo_pct: 99.5,
+        success_rate_critical_pct: 99,
+        latency_warning_ms: 250,
+      });
+    const updateThresholds = vi
+      .spyOn(NodeService, 'updateObservabilityThresholds')
+      .mockResolvedValue({
+        cpu_warning_pct: 85,
+        cpu_critical_pct: 95,
+        memory_warning_pct: 90,
+        memory_critical_pct: 95,
+        storage_warning_pct: 90,
+        storage_critical_pct: 95,
+        load_warning_per_core: 1,
+        load_critical_per_core: 1.5,
+        success_rate_slo_pct: 99.5,
+        success_rate_critical_pct: 99,
+        latency_warning_ms: 250,
+      });
+
+    renderPage();
+    act(() => {
+      fleetHandlers[0].onData(sampleFleet);
+    });
+
+    fireEvent.click(screen.getByTestId('fleet-thresholds-btn'));
+    const dialog = await screen.findByTestId('observability-thresholds-dialog');
+    await screen.findByTestId('threshold-input-cpu_warning_pct');
+    expect(getThresholds).toHaveBeenCalledTimes(1);
+
+    // Invalid ordering (warning >= critical) displays inline error and blocks submit.
+    fireEvent.change(
+      within(dialog).getByTestId('threshold-input-cpu_warning_pct'),
+      { target: { value: '96' } },
+    );
+    fireEvent.click(within(dialog).getByTestId('thresholds-save-btn'));
+    expect(within(dialog).getByTestId('thresholds-form-error')).toBeTruthy();
+    expect(updateThresholds).not.toHaveBeenCalled();
+
+    // Fix value and save; dialog submits and reconnects SSE stream.
+    fireEvent.change(
+      within(dialog).getByTestId('threshold-input-cpu_warning_pct'),
+      { target: { value: '85' } },
+    );
+    fireEvent.click(within(dialog).getByTestId('thresholds-save-btn'));
+    await vi.waitFor(() => {
+      expect(updateThresholds).toHaveBeenCalledWith(
+        expect.objectContaining({ cpu_warning_pct: 85, cpu_critical_pct: 95 }),
+      );
+      expect(subFleet).toHaveBeenCalledTimes(2);
+    });
+
+    // Dynamic banner reflects custom thresholds instead of hardcoded 75%/90%.
+    act(() => {
+      fleetHandlers[1].onData({
+        ...sampleFleet,
+        thresholds: {
+          ...sampleFleet.thresholds,
+          cpu_warning_pct: 85,
+          cpu_critical_pct: 95,
+          memory_warning_pct: 90,
+          memory_critical_pct: 95,
+          storage_warning_pct: 90,
+          storage_critical_pct: 95,
+          success_rate_critical_pct: 98.5,
+        },
+      });
+    });
+    const banner = screen.getByTestId('fleet-anomaly-banner');
+    expect(banner.textContent).toContain('95%');
+    expect(banner.textContent).toContain('1.5%');
+    expect(screen.getByTestId('kpi-resource-shortcut').textContent).toContain(
+      '85/95',
+    );
+  });
+
+  it('keeps unsaved edits during SSE updates, supports retry on load error, and ignores stale GET responses', async () => {
+    const fleetHandlers: Array<{
+      onData: (d: NodeFleetObservability) => void;
+      onError: (reconnecting?: boolean) => void;
+    }> = [];
+    vi.spyOn(NodeService, 'subscribeFleetObservability').mockImplementation(
+      (_range, _geo, handlers) => {
+        fleetHandlers.push(handlers);
+        return vi.fn();
+      },
+    );
+
+    let resolveFirstGet!: (v: NodeFleetObservability['thresholds']) => void;
+    const getThresholds = vi
+      .spyOn(NodeService, 'getObservabilityThresholds')
+      .mockImplementationOnce(() => Promise.reject(new Error('network down')))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstGet = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        cpu_warning_pct: 88,
+        cpu_critical_pct: 96,
+        memory_warning_pct: 90,
+        memory_critical_pct: 95,
+        storage_warning_pct: 90,
+        storage_critical_pct: 95,
+        load_warning_per_core: 1,
+        load_critical_per_core: 1.5,
+        success_rate_slo_pct: 99.5,
+        success_rate_critical_pct: 99,
+        latency_warning_ms: 250,
+      });
+
+    renderPage();
+    act(() => {
+      fleetHandlers[0].onData(sampleFleet);
+    });
+
+    // Open dialog -> load fails -> click retry -> pending GET (will be superseded by close+reopen).
+    fireEvent.click(screen.getByTestId('fleet-thresholds-btn'));
+    const dialog = await screen.findByTestId('observability-thresholds-dialog');
+    const errorBox = await within(dialog).findByTestId('thresholds-load-error');
+    expect(errorBox.textContent).toContain('network down');
+
+    fireEvent.click(within(errorBox).getByRole('button'));
+    expect(getThresholds).toHaveBeenCalledTimes(2);
+
+    // Close and reopen -> fresh GET resolves to 88.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(screen.getByTestId('fleet-thresholds-btn'));
+    const reopened = await screen.findByTestId(
+      'observability-thresholds-dialog',
+    );
+    const cpuInput = (await within(reopened).findByTestId(
+      'threshold-input-cpu_warning_pct',
+    )) as HTMLInputElement;
+    expect(cpuInput.value).toBe('88');
+
+    // Late resolution from the previous GET must NOT overwrite the current value.
+    await act(async () => {
+      resolveFirstGet({
+        cpu_warning_pct: 70,
+        cpu_critical_pct: 80,
+        memory_warning_pct: 70,
+        memory_critical_pct: 80,
+        storage_warning_pct: 70,
+        storage_critical_pct: 80,
+        load_warning_per_core: 1,
+        load_critical_per_core: 1.5,
+        success_rate_slo_pct: 99.5,
+        success_rate_critical_pct: 99,
+        latency_warning_ms: 250,
+      });
+    });
+    expect(cpuInput.value).toBe('88');
+
+    // Edit input; subsequent SSE push must NOT reset the user's draft or refetch.
+    fireEvent.change(cpuInput, { target: { value: '83.5' } });
+    act(() => {
+      fleetHandlers[0].onData({
+        ...sampleFleet,
+        thresholds: { ...sampleFleet.thresholds, cpu_warning_pct: 91 },
+      });
+    });
+    expect(cpuInput.value).toBe('83.5');
+    expect(getThresholds).toHaveBeenCalledTimes(3);
+
+    // Zero value triggers inline form validation error (not bypassed by native HTML5 constraints).
+    fireEvent.change(cpuInput, { target: { value: '0' } });
+    fireEvent.click(within(reopened).getByTestId('thresholds-save-btn'));
+    expect(within(reopened).getByTestId('thresholds-form-error')).toBeTruthy();
+
+    // Reset defaults fills 90/95 without closing or auto-saving.
+    fireEvent.click(within(reopened).getByTestId('thresholds-reset-btn'));
+    expect(cpuInput.value).toBe('90');
+  });
 });

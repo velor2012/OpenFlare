@@ -215,6 +215,14 @@ func TestMigrateInitializesSQLiteDatabase(t *testing.T) {
 	if inboxForwardingConfig.Value != `{"enabled":false,"routes":[]}` || inboxForwardingConfig.Type != "system" || inboxForwardingConfig.Visibility != model.ConfigVisibilityHidden {
 		t.Errorf("Migrate() inbox forwarding config = %+v, want default disabled hidden system config", inboxForwardingConfig)
 	}
+	var obsThresholdsConfig model.SystemConfig
+	if err := sqliteDB.Where("key = ?", model.ConfigKeyNodeObservabilityThresholds).First(&obsThresholdsConfig).Error; err != nil {
+		t.Fatalf("Migrate() node observability thresholds config error = %v", err)
+	}
+	if obsThresholdsConfig.Type != "system" || obsThresholdsConfig.Visibility != model.ConfigVisibilityHidden {
+		t.Errorf("Migrate() node observability thresholds config = %+v, want hidden system config", obsThresholdsConfig)
+	}
+	require.JSONEq(t, `{"cpu_warning_pct":90,"cpu_critical_pct":95,"memory_warning_pct":90,"memory_critical_pct":95,"storage_warning_pct":90,"storage_critical_pct":95,"load_warning_per_core":1,"load_critical_per_core":1.5,"success_rate_slo_pct":99.5,"success_rate_critical_pct":99,"latency_warning_ms":250}`, obsThresholdsConfig.Value)
 	for _, table := range []string{"w_inbox_messages", "w_inbox_recipients"} {
 		if !sqliteDB.Migrator().HasTable(table) {
 			t.Errorf("Migrate() did not create %s", table)

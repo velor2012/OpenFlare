@@ -25,8 +25,8 @@ const (
 	fleetRange7d  = "7d"
 	fleetRange30d = "30d"
 
-	fleetResourceWarningPct   = 75.0
-	fleetResourceCriticalPct  = 90.0
+	fleetResourceWarningPct   = 90.0
+	fleetResourceCriticalPct  = 95.0
 	fleetSuccessRateSLOPct    = 99.5
 	fleetSuccessRateCritPct   = 99.0
 	fleetLatencyWarnMs        = 250.0
@@ -200,15 +200,17 @@ type FleetObservabilityQuery struct {
 
 // FleetThresholds exposes the backend-authoritative alert thresholds used for classification and chart guides.
 type FleetThresholds struct {
-	CPUWarningPct      float64 `json:"cpu_warning_pct"`
-	CPUCriticalPct     float64 `json:"cpu_critical_pct"`
-	MemoryWarningPct   float64 `json:"memory_warning_pct"`
-	MemoryCriticalPct  float64 `json:"memory_critical_pct"`
-	StorageWarningPct  float64 `json:"storage_warning_pct"`
-	StorageCriticalPct float64 `json:"storage_critical_pct"`
-	SuccessRateSLOPct  float64 `json:"success_rate_slo_pct"`
-	SuccessRateCritPct float64 `json:"success_rate_critical_pct"`
-	LatencyWarningMs   float64 `json:"latency_warning_ms"`
+	CPUWarningPct       float64 `json:"cpu_warning_pct"`
+	CPUCriticalPct      float64 `json:"cpu_critical_pct"`
+	MemoryWarningPct    float64 `json:"memory_warning_pct"`
+	MemoryCriticalPct   float64 `json:"memory_critical_pct"`
+	StorageWarningPct   float64 `json:"storage_warning_pct"`
+	StorageCriticalPct  float64 `json:"storage_critical_pct"`
+	LoadWarningPerCore  float64 `json:"load_warning_per_core"`
+	LoadCriticalPerCore float64 `json:"load_critical_per_core"`
+	SuccessRateSLOPct   float64 `json:"success_rate_slo_pct"`
+	SuccessRateCritPct  float64 `json:"success_rate_critical_pct"`
+	LatencyWarningMs    float64 `json:"latency_warning_ms"`
 }
 
 // FleetObservabilitySummary aggregates fleet-wide health KPIs for the selected range and geo scope.
@@ -392,15 +394,17 @@ type fleetOnlineAccum struct {
 
 func defaultFleetThresholds() FleetThresholds {
 	return FleetThresholds{
-		CPUWarningPct:      fleetResourceWarningPct,
-		CPUCriticalPct:     fleetResourceCriticalPct,
-		MemoryWarningPct:   fleetResourceWarningPct,
-		MemoryCriticalPct:  fleetResourceCriticalPct,
-		StorageWarningPct:  fleetResourceWarningPct,
-		StorageCriticalPct: fleetResourceCriticalPct,
-		SuccessRateSLOPct:  fleetSuccessRateSLOPct,
-		SuccessRateCritPct: fleetSuccessRateCritPct,
-		LatencyWarningMs:   fleetLatencyWarnMs,
+		CPUWarningPct:       fleetResourceWarningPct,
+		CPUCriticalPct:      fleetResourceCriticalPct,
+		MemoryWarningPct:    fleetResourceWarningPct,
+		MemoryCriticalPct:   fleetResourceCriticalPct,
+		StorageWarningPct:   fleetResourceWarningPct,
+		StorageCriticalPct:  fleetResourceCriticalPct,
+		LoadWarningPerCore:  obsLoadWarningPerCore,
+		LoadCriticalPerCore: obsLoadCriticalPerCore,
+		SuccessRateSLOPct:   fleetSuccessRateSLOPct,
+		SuccessRateCritPct:  fleetSuccessRateCritPct,
+		LatencyWarningMs:    fleetLatencyWarnMs,
 	}
 }
 
@@ -430,7 +434,7 @@ func GetFleetObservability(ctx context.Context, query FleetObservabilityQuery) (
 		Range:         spec.key,
 		BucketSeconds: spec.bucketSeconds,
 		AvailableGeos: availableGeos,
-		Thresholds:    defaultFleetThresholds(),
+		Thresholds:    loadFleetThresholds(ctx),
 		Trends:        make([]FleetTrendPoint, spec.bucketCount),
 		Nodes:         make([]FleetNodeRow, 0, len(scopedNodes)),
 	}
@@ -629,7 +633,7 @@ func populateFleetNodesAndSummary(view *FleetObservabilityView, scopedNodes []cp
 	var acc fleetOnlineAccum
 
 	for _, n := range scopedNodes {
-		row := buildFleetNodeRow(n, view.Trends, in, summary, &acc)
+		row := buildFleetNodeRow(n, view.Trends, view.Thresholds, in, summary, &acc)
 		view.Nodes = append(view.Nodes, row)
 	}
 	finalizeFleetSummary(summary, in, &acc)
@@ -638,6 +642,7 @@ func populateFleetNodesAndSummary(view *FleetObservabilityView, scopedNodes []cp
 func buildFleetNodeRow(
 	n cpnode.OpenFlareNode,
 	trends []FleetTrendPoint,
+	thresholds FleetThresholds,
 	in *fleetInputs,
 	summary *FleetObservabilitySummary,
 	acc *fleetOnlineAccum,
@@ -648,9 +653,9 @@ func buildFleetNodeRow(
 	edgeStatus := normalizeEdgeStatus(n.EdgeStatus)
 	critAlerts, warnAlerts := countActiveAlerts(in.eventsByNode[n.NodeID])
 	res := extractNodeResourceSample(n.Name, status, in.latestSnapshots[n.NodeID], summary, acc)
-	recordResourceAnomalyCounts(summary, res.cpu, res.mem, res.disk)
+	recordResourceAnomalyCounts(summary, res.cpu, res.mem, res.disk, thresholds)
 
-	segments, onlineBuckets, trackedBuckets := buildNodeUptimeSegments(n, status, in, trends)
+	segments, onlineBuckets, trackedBuckets := buildNodeUptimeSegments(n, status, thresholds, in, trends)
 	acc.onlineBuckets += onlineBuckets
 	acc.trackedBuckets += trackedBuckets
 
@@ -675,6 +680,7 @@ func buildFleetNodeRow(
 		status, edgeStatus, critAlerts, warnAlerts,
 		res.cpu, res.mem, res.disk, healthReq, healthSuccess,
 		healthRTT, healthRTTCount, healthOriginRTT, healthOriginRTTCount,
+		thresholds,
 	)
 	recordHealthStateCount(summary, healthState)
 
@@ -796,10 +802,10 @@ func recordNodeStatusCount(summary *FleetObservabilitySummary, status string) {
 	}
 }
 
-func recordResourceAnomalyCounts(summary *FleetObservabilitySummary, cpu, mem, disk *float64) {
-	highCPU := cpu != nil && *cpu >= fleetResourceWarningPct
-	highMem := mem != nil && *mem >= fleetResourceWarningPct
-	highDisk := disk != nil && *disk >= fleetResourceWarningPct
+func recordResourceAnomalyCounts(summary *FleetObservabilitySummary, cpu, mem, disk *float64, thresholds FleetThresholds) {
+	highCPU := cpu != nil && *cpu >= thresholds.CPUWarningPct
+	highMem := mem != nil && *mem >= thresholds.MemoryWarningPct
+	highDisk := disk != nil && *disk >= thresholds.StorageWarningPct
 	if highCPU {
 		summary.HighCPUNodes++
 	}
@@ -846,6 +852,7 @@ const healthEventStatusResolved = "resolved"
 func buildNodeUptimeSegments(
 	n cpnode.OpenFlareNode,
 	status string,
+	thresholds FleetThresholds,
 	in *fleetInputs,
 	trends []FleetTrendPoint,
 ) ([]string, int, int) {
@@ -873,7 +880,7 @@ func buildNodeUptimeSegments(
 		}
 		onlineBuckets++
 		trends[i].OnlineNodes++
-		if bucketHasResourceWarning(mb) {
+		if bucketHasResourceWarning(mb, thresholds) {
 			segments[i] = fleetSegmentWarning
 			trends[i].HasWarning = true
 		} else {
@@ -883,14 +890,14 @@ func buildNodeUptimeSegments(
 	return segments, onlineBuckets, trackedBuckets
 }
 
-func bucketHasResourceWarning(mb analyticsmodel.NodeMetricPerformanceBucket) bool {
-	if mb.CPUCount > 0 && mb.CPUSum/float64(mb.CPUCount) >= fleetResourceWarningPct {
+func bucketHasResourceWarning(mb analyticsmodel.NodeMetricPerformanceBucket, thresholds FleetThresholds) bool {
+	if mb.CPUCount > 0 && mb.CPUSum/float64(mb.CPUCount) >= thresholds.CPUWarningPct {
 		return true
 	}
-	if mb.MemoryRatioCount > 0 && mb.MemoryRatioSum/float64(mb.MemoryRatioCount) >= fleetResourceWarningPct {
+	if mb.MemoryRatioCount > 0 && mb.MemoryRatioSum/float64(mb.MemoryRatioCount) >= thresholds.MemoryWarningPct {
 		return true
 	}
-	return mb.StorageRatioCount > 0 && mb.StorageRatioSum/float64(mb.StorageRatioCount) >= fleetResourceWarningPct
+	return mb.StorageRatioCount > 0 && mb.StorageRatioSum/float64(mb.StorageRatioCount) >= thresholds.StorageWarningPct
 }
 
 type nodeAccessStats struct {
@@ -1107,30 +1114,32 @@ type nodeMetricAnomaly struct {
 }
 
 // evaluateNodeMetricAnomalies is the single source of truth for edge node threshold evaluation.
-func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
+func evaluateNodeMetricAnomalies(sample nodeMetricSample, thresholds FleetThresholds) []nodeMetricAnomaly {
 	var anomalies []nodeMetricAnomaly
 	resources := []struct {
-		metric   string
-		val      *float64
-		critTag  string
-		warnTag  string
+		metric  string
+		val     *float64
+		warnAt  float64
+		critAt  float64
+		critTag string
+		warnTag string
 	}{
-		{obsMetricCPU, sample.cpuPct, "cpu_critical", "cpu_warning"},
-		{obsMetricMemory, sample.memPct, "memory_critical", "memory_warning"},
-		{obsMetricStorage, sample.storagePct, "storage_critical", "storage_warning"},
+		{obsMetricCPU, sample.cpuPct, thresholds.CPUWarningPct, thresholds.CPUCriticalPct, "cpu_critical", "cpu_warning"},
+		{obsMetricMemory, sample.memPct, thresholds.MemoryWarningPct, thresholds.MemoryCriticalPct, "memory_critical", "memory_warning"},
+		{obsMetricStorage, sample.storagePct, thresholds.StorageWarningPct, thresholds.StorageCriticalPct, "storage_critical", "storage_warning"},
 	}
 	for _, r := range resources {
 		if r.val == nil {
 			continue
 		}
-		if *r.val >= fleetResourceCriticalPct {
+		if *r.val >= r.critAt {
 			anomalies = append(anomalies, nodeMetricAnomaly{
 				metric:   r.metric,
 				severity: fleetHealthCritical,
 				issueTag: r.critTag,
 				value:    *r.val,
 			})
-		} else if *r.val >= fleetResourceWarningPct {
+		} else if *r.val >= r.warnAt {
 			anomalies = append(anomalies, nodeMetricAnomaly{
 				metric:   r.metric,
 				severity: fleetHealthWarning,
@@ -1142,14 +1151,14 @@ func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
 	if sample.cpuCores > 0 && sample.load5 > 0 {
 		perCore := sample.load5 / float64(sample.cpuCores)
 		switch {
-		case perCore >= obsLoadCriticalPerCore:
+		case perCore >= thresholds.LoadCriticalPerCore:
 			anomalies = append(anomalies, nodeMetricAnomaly{
 				metric:   obsMetricLoad,
 				severity: fleetHealthCritical,
 				issueTag: "load_critical",
 				value:    perCore,
 			})
-		case perCore >= obsLoadWarningPerCore:
+		case perCore >= thresholds.LoadWarningPerCore:
 			anomalies = append(anomalies, nodeMetricAnomaly{
 				metric:   obsMetricLoad,
 				severity: fleetHealthWarning,
@@ -1159,7 +1168,7 @@ func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
 		}
 	}
 	if sample.reqCount >= fleetMinRequestsForRate && sample.successRate != nil {
-		if *sample.successRate < fleetSuccessRateCritPct {
+		if *sample.successRate < thresholds.SuccessRateCritPct {
 			anomalies = append(anomalies, nodeMetricAnomaly{
 				metric:      obsMetricErrorRate,
 				severity:    fleetHealthCritical,
@@ -1167,7 +1176,7 @@ func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
 				value:       *sample.successRate,
 				sampleCount: sample.reqCount,
 			})
-		} else if *sample.successRate < fleetSuccessRateSLOPct {
+		} else if *sample.successRate < thresholds.SuccessRateSLOPct {
 			anomalies = append(anomalies, nodeMetricAnomaly{
 				metric:      obsMetricErrorRate,
 				severity:    fleetHealthWarning,
@@ -1178,7 +1187,7 @@ func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
 		}
 	}
 	switch {
-	case fleetLatencyHigh(sample.edgeRTT, sample.edgeRTTCount):
+	case fleetLatencyHigh(sample.edgeRTT, sample.edgeRTTCount, thresholds.LatencyWarningMs):
 		anomalies = append(anomalies, nodeMetricAnomaly{
 			metric:      obsMetricLatency,
 			severity:    fleetHealthWarning,
@@ -1187,7 +1196,7 @@ func evaluateNodeMetricAnomalies(sample nodeMetricSample) []nodeMetricAnomaly {
 			sampleCount: sample.edgeRTTCount,
 			isOrigin:    false,
 		})
-	case fleetLatencyHigh(sample.originRTT, sample.originRTTCount):
+	case fleetLatencyHigh(sample.originRTT, sample.originRTTCount, thresholds.LatencyWarningMs):
 		anomalies = append(anomalies, nodeMetricAnomaly{
 			metric:      obsMetricLatency,
 			severity:    fleetHealthWarning,
@@ -1210,6 +1219,7 @@ func classifyFleetNodeHealth(
 	edgeRTTCount int64,
 	originRTT *float64,
 	originRTTCount int64,
+	thresholds FleetThresholds,
 ) (string, []string) {
 	switch status {
 	case nodeStatusOffline:
@@ -1236,7 +1246,7 @@ func classifyFleetNodeHealth(
 		edgeRTTCount:   edgeRTTCount,
 		originRTT:      originRTT,
 		originRTTCount: originRTTCount,
-	})
+	}, thresholds)
 	for _, a := range anomalies {
 		if a.severity == fleetHealthCritical {
 			isCrit = true
@@ -1254,8 +1264,8 @@ func classifyFleetNodeHealth(
 	return fleetHealthHealthy, issues
 }
 
-func fleetLatencyHigh(rtt *float64, count int64) bool {
-	return count >= fleetMinRequestsForRate && rtt != nil && *rtt > fleetLatencyWarnMs
+func fleetLatencyHigh(rtt *float64, count int64, latencyWarnMs float64) bool {
+	return count >= fleetMinRequestsForRate && rtt != nil && *rtt > latencyWarnMs
 }
 
 func fleetHealthRank(state string) int {

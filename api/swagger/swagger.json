@@ -23972,6 +23972,134 @@
                 }
             }
         },
+        "/api/v1/d/nodes/observability/thresholds": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "description": "返回节点观察页与站内信告警共用的阈值配置，需要管理员权限",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "openflare-node"
+                ],
+                "summary": "获取节点观察告警阈值",
+                "responses": {
+                    "200": {
+                        "description": "告警阈值配置",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/apps_openflare_node.FleetThresholds"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "404": {
+                        "description": "无权限或不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "500": {
+                        "description": "内部错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "description": "校验并持久化节点观察页与站内信告警共用的阈值配置，需要管理员权限",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "openflare-node"
+                ],
+                "summary": "更新节点观察告警阈值",
+                "parameters": [
+                    {
+                        "description": "告警阈值配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apps_openflare_node.FleetThresholds"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的告警阈值配置",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/apps_openflare_node.FleetThresholds"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "404": {
+                        "description": "无权限或不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "500": {
+                        "description": "内部错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/d/nodes/page": {
             "get": {
                 "security": [
@@ -46458,6 +46586,44 @@
                 },
                 "release_sequence": {
                     "type": "integer"
+                }
+            }
+        },
+        "apps_openflare_node.FleetThresholds": {
+            "type": "object",
+            "properties": {
+                "cpu_critical_pct": {
+                    "type": "number"
+                },
+                "cpu_warning_pct": {
+                    "type": "number"
+                },
+                "latency_warning_ms": {
+                    "type": "number"
+                },
+                "load_critical_per_core": {
+                    "type": "number"
+                },
+                "load_warning_per_core": {
+                    "type": "number"
+                },
+                "memory_critical_pct": {
+                    "type": "number"
+                },
+                "memory_warning_pct": {
+                    "type": "number"
+                },
+                "storage_critical_pct": {
+                    "type": "number"
+                },
+                "storage_warning_pct": {
+                    "type": "number"
+                },
+                "success_rate_critical_pct": {
+                    "type": "number"
+                },
+                "success_rate_slo_pct": {
+                    "type": "number"
                 }
             }
         },

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -306,7 +307,7 @@ func (e *obsAlertEvaluator) evaluateOnce(ctx context.Context, now time.Time) err
 		online:     nodeIDSet,
 		cpuCoresOK: cpuCoresOK,
 		accessOK:   accessOK,
-	}, now)
+	}, loadFleetThresholds(ctx), now)
 }
 
 func (e *obsAlertEvaluator) pruneAbsent(ctx context.Context, onlineSet map[string]struct{}) error {
@@ -333,6 +334,7 @@ func (e *obsAlertEvaluator) reconcileNodes(
 	cpuCores map[string]int,
 	healthByNode map[string]*fleetAccessAcc,
 	state onlineSetWithSources,
+	thresholds FleetThresholds,
 	now time.Time,
 ) error {
 	active, err := e.store.LoadAll(ctx)
@@ -361,7 +363,7 @@ func (e *obsAlertEvaluator) reconcileNodes(
 			cpuCoresOK: state.cpuCoresOK && cores > 0,
 			accessOK:   state.accessOK,
 		}
-		findings := evaluateNodeFindings(&n, snap, cores, healthByNode[n.NodeID])
+		findings := evaluateNodeFindings(&n, snap, cores, healthByNode[n.NodeID], thresholds)
 		e.applyNodeFindings(ctx, active, &n, findings, avail, now)
 	}
 	return nil
@@ -485,6 +487,7 @@ func evaluateNodeFindings(
 	snap *model.OpenFlareMetricSnapshot,
 	cpuCores int,
 	healthAcc *fleetAccessAcc,
+	thresholds FleetThresholds,
 ) map[string]obsFinding {
 	label := n.Name
 	if label == "" {
@@ -510,31 +513,36 @@ func evaluateNodeFindings(
 		sample.successRate, sample.edgeRTT, sample.originRTT = computeAccessAverages(healthAcc)
 	}
 
-	anomalies := evaluateNodeMetricAnomalies(sample)
+	anomalies := evaluateNodeMetricAnomalies(sample, thresholds)
 	findings := make(map[string]obsFinding, len(anomalies))
 	for _, a := range anomalies {
-		findings[a.metric] = formatObsFinding(label, snap, cpuCores, a)
+		findings[a.metric] = formatObsFinding(label, snap, cpuCores, a, thresholds)
 	}
 	return findings
 }
 
-func formatObsFinding(label string, snap *model.OpenFlareMetricSnapshot, cpuCores int, a nodeMetricAnomaly) obsFinding {
+func formatThresholdValue(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+func formatObsFinding(label string, snap *model.OpenFlareMetricSnapshot, cpuCores int, a nodeMetricAnomaly, thresholds FleetThresholds) obsFinding {
 	switch a.metric {
 	case obsMetricCPU, obsMetricMemory, obsMetricStorage:
 		name := metricDisplayName(a.metric)
+		warnAt, critAt := resourceThresholdsForMetric(a.metric, thresholds)
 		if a.severity == fleetHealthCritical {
 			return obsFinding{
 				metric:   a.metric,
 				severity: a.severity,
 				title:    fmt.Sprintf("%s critical: %s", name, label),
-				content:  fmt.Sprintf("%s on node %s reached %.1f%%, exceeding the %.0f%% critical threshold.\n\nInspect request volume and process resource usage on this node.", name, label, a.value, fleetResourceCriticalPct),
+				content:  fmt.Sprintf("%s on node %s reached %.1f%%, exceeding the %s%% critical threshold.\n\nInspect request volume and process resource usage on this node.", name, label, a.value, formatThresholdValue(critAt)),
 			}
 		}
 		return obsFinding{
 			metric:   a.metric,
 			severity: a.severity,
 			title:    fmt.Sprintf("%s elevated: %s", name, label),
-			content:  fmt.Sprintf("%s on node %s reached %.1f%%, exceeding the %.0f%% warning threshold.", name, label, a.value, fleetResourceWarningPct),
+			content:  fmt.Sprintf("%s on node %s reached %.1f%%, exceeding the %s%% warning threshold.", name, label, a.value, formatThresholdValue(warnAt)),
 		}
 	case obsMetricLoad:
 		var load5 float64
@@ -546,14 +554,14 @@ func formatObsFinding(label string, snap *model.OpenFlareMetricSnapshot, cpuCore
 				metric:   a.metric,
 				severity: a.severity,
 				title:    fmt.Sprintf("System load critical: %s", label),
-				content:  fmt.Sprintf("The 5-minute load average on node %s reached %.2f (%d logical cores, %.2f per core), exceeding the critical threshold of %.2f.\n\nCheck CPU contention and blocked processes on this node.", label, load5, cpuCores, a.value, obsLoadCriticalPerCore),
+				content:  fmt.Sprintf("The 5-minute load average on node %s reached %.2f (%d logical cores, %.2f per core), exceeding the critical threshold of %s.\n\nCheck CPU contention and blocked processes on this node.", label, load5, cpuCores, a.value, formatThresholdValue(thresholds.LoadCriticalPerCore)),
 			}
 		}
 		return obsFinding{
 			metric:   a.metric,
 			severity: a.severity,
 			title:    fmt.Sprintf("System load elevated: %s", label),
-			content:  fmt.Sprintf("The 5-minute load average on node %s reached %.2f (%d logical cores, %.2f per core), exceeding the warning threshold of %.2f.\n\nMonitor concurrent workload on this node.", label, load5, cpuCores, a.value, obsLoadWarningPerCore),
+			content:  fmt.Sprintf("The 5-minute load average on node %s reached %.2f (%d logical cores, %.2f per core), exceeding the warning threshold of %s.\n\nMonitor concurrent workload on this node.", label, load5, cpuCores, a.value, formatThresholdValue(thresholds.LoadWarningPerCore)),
 		}
 	case obsMetricErrorRate:
 		if a.severity == fleetHealthCritical {
@@ -561,14 +569,14 @@ func formatObsFinding(label string, snap *model.OpenFlareMetricSnapshot, cpuCore
 				metric:   a.metric,
 				severity: a.severity,
 				title:    fmt.Sprintf("Request success rate critical: %s", label),
-				content:  fmt.Sprintf("Non-5xx success rate on node %s over the last hour dropped to %.2f%% (%d requests), below the critical threshold of %.1f%%.\n\nInspect upstream health and edge error logs.", label, a.value, a.sampleCount, fleetSuccessRateCritPct),
+				content:  fmt.Sprintf("Non-5xx success rate on node %s over the last hour dropped to %.2f%% (%d requests), below the critical threshold of %s%%.\n\nInspect upstream health and edge error logs.", label, a.value, a.sampleCount, formatThresholdValue(thresholds.SuccessRateCritPct)),
 			}
 		}
 		return obsFinding{
 			metric:   a.metric,
 			severity: a.severity,
 			title:    fmt.Sprintf("Request success rate below SLO: %s", label),
-			content:  fmt.Sprintf("Non-5xx success rate on node %s over the last hour is %.2f%% (%d requests), below the target SLO of %.1f%%.", label, a.value, a.sampleCount, fleetSuccessRateSLOPct),
+			content:  fmt.Sprintf("Non-5xx success rate on node %s over the last hour is %.2f%% (%d requests), below the target SLO of %s%%.", label, a.value, a.sampleCount, formatThresholdValue(thresholds.SuccessRateSLOPct)),
 		}
 	case obsMetricLatency:
 		if a.isOrigin {
@@ -576,17 +584,30 @@ func formatObsFinding(label string, snap *model.OpenFlareMetricSnapshot, cpuCore
 				metric:   a.metric,
 				severity: a.severity,
 				title:    fmt.Sprintf("Origin latency elevated: %s", label),
-				content:  fmt.Sprintf("Average origin TCP RTT on node %s over the last hour is %.0f ms (%d samples), exceeding the warning threshold of %.0f ms.", label, a.value, a.sampleCount, fleetLatencyWarnMs),
+				content:  fmt.Sprintf("Average origin TCP RTT on node %s over the last hour is %.0f ms (%d samples), exceeding the warning threshold of %s ms.", label, a.value, a.sampleCount, formatThresholdValue(thresholds.LatencyWarningMs)),
 			}
 		}
 		return obsFinding{
 			metric:   a.metric,
 			severity: a.severity,
 			title:    fmt.Sprintf("Edge network latency elevated: %s", label),
-			content:  fmt.Sprintf("Average client-to-edge TCP RTT on node %s over the last hour is %.0f ms (%d samples), exceeding the warning threshold of %.0f ms.", label, a.value, a.sampleCount, fleetLatencyWarnMs),
+			content:  fmt.Sprintf("Average client-to-edge TCP RTT on node %s over the last hour is %.0f ms (%d samples), exceeding the warning threshold of %s ms.", label, a.value, a.sampleCount, formatThresholdValue(thresholds.LatencyWarningMs)),
 		}
 	default:
 		return obsFinding{metric: a.metric, severity: a.severity}
+	}
+}
+
+func resourceThresholdsForMetric(metric string, thresholds FleetThresholds) (float64, float64) {
+	switch metric {
+	case obsMetricCPU:
+		return thresholds.CPUWarningPct, thresholds.CPUCriticalPct
+	case obsMetricMemory:
+		return thresholds.MemoryWarningPct, thresholds.MemoryCriticalPct
+	case obsMetricStorage:
+		return thresholds.StorageWarningPct, thresholds.StorageCriticalPct
+	default:
+		return fleetResourceWarningPct, fleetResourceCriticalPct
 	}
 }
 

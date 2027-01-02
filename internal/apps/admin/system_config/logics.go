@@ -33,9 +33,10 @@ import (
 
 // protectedConfigKeys 仅允许内部（迁移任务/bootstrap）或专用业务接口写入的 key。
 var protectedConfigKeys = map[string]bool{
-	model.ConfigKeyLogDatabase:               true,
-	model.ConfigKeyLogDBMigration:            true,
-	model.ConfigKeyPushInboxForwardingPolicy: true,
+	model.ConfigKeyLogDatabase:                 true,
+	model.ConfigKeyLogDBMigration:              true,
+	model.ConfigKeyPushInboxForwardingPolicy:   true,
+	model.ConfigKeyNodeObservabilityThresholds: true,
 }
 
 func isProtectedConfigKey(key string) bool { return protectedConfigKeys[key] }

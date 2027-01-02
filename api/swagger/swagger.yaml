@@ -5932,6 +5932,31 @@ definitions:
       release_sequence:
         type: integer
     type: object
+  apps_openflare_node.FleetThresholds:
+    properties:
+      cpu_critical_pct:
+        type: number
+      cpu_warning_pct:
+        type: number
+      latency_warning_ms:
+        type: number
+      load_critical_per_core:
+        type: number
+      load_warning_per_core:
+        type: number
+      memory_critical_pct:
+        type: number
+      memory_warning_pct:
+        type: number
+      storage_critical_pct:
+        type: number
+      storage_warning_pct:
+        type: number
+      success_rate_critical_pct:
+        type: number
+      success_rate_slo_pct:
+        type: number
+    type: object
   apps_openflare_node.HealthEventCleanupResult:
     properties:
       deleted_count:
@@ -30609,6 +30634,82 @@ paths:
       security:
       - SessionCookie: []
       summary: 订阅边缘节点群组观察流
+      tags:
+      - openflare-node
+  /api/v1/d/nodes/observability/thresholds:
+    get:
+      description: 返回节点观察页与站内信告警共用的阈值配置，需要管理员权限
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 告警阈值配置
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+            - properties:
+                data:
+                  $ref: '#/definitions/apps_openflare_node.FleetThresholds'
+              type: object
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "404":
+          description: 无权限或不存在
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "500":
+          description: 内部错误
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+      security:
+      - SessionCookie: []
+      summary: 获取节点观察告警阈值
+      tags:
+      - openflare-node
+    put:
+      consumes:
+      - application/json
+      description: 校验并持久化节点观察页与站内信告警共用的阈值配置，需要管理员权限
+      parameters:
+      - description: 告警阈值配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/apps_openflare_node.FleetThresholds'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的告警阈值配置
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+            - properties:
+                data:
+                  $ref: '#/definitions/apps_openflare_node.FleetThresholds'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "404":
+          description: 无权限或不存在
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "500":
+          description: 内部错误
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+      security:
+      - SessionCookie: []
+      summary: 更新节点观察告警阈值
       tags:
       - openflare-node
   /api/v1/d/nodes/page:

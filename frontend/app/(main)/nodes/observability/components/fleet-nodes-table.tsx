@@ -180,9 +180,7 @@ export function FleetNodesTable({
   const counts = {
     all: allNodes.length,
     anomaly: allNodes.filter(isAnomalyNode).length,
-    resource: allNodes.filter((n) =>
-      isResourceAlertNode(n, thresholds.cpu_warning_pct),
-    ).length,
+    resource: allNodes.filter((n) => isResourceAlertNode(n, thresholds)).length,
     offline: allNodes.filter(
       (n) => n.status === 'offline' || n.status === 'quarantined',
     ).length,

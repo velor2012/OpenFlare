@@ -131,6 +131,8 @@ const (
 	ConfigKeyRequestDetailRetentionDays = "request_detail_retention_days"
 	// ConfigKeyPushInboxForwardingPolicy stores JSON rules for priority-based inbox forwarding to push channels.
 	ConfigKeyPushInboxForwardingPolicy = "push_inbox_forwarding_policy"
+	// ConfigKeyNodeObservabilityThresholds stores JSON alert thresholds for node observability and inbox alerts.
+	ConfigKeyNodeObservabilityThresholds = "node_observability_thresholds"
 )
 
 const (

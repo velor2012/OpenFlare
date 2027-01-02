@@ -19,7 +19,11 @@ import type {
 } from '@/lib/services/openflare';
 import { cn } from '@/lib/utils';
 
-import { formatBucketTick, formatPercentValue } from './fleet-utils';
+import {
+  formatBucketTick,
+  formatPercentValue,
+  hasUniformResourceThresholds,
+} from './fleet-utils';
 
 function WaterlineMiniChart({
   title,
@@ -203,10 +207,14 @@ export function FleetResourceWaterlines({
     <SectionCard
       icon={Cpu}
       title={t('waterlineTitle')}
-      description={t('waterlineDesc', {
-        warn: thresholds.cpu_warning_pct,
-        crit: thresholds.cpu_critical_pct,
-      })}
+      description={
+        hasUniformResourceThresholds(thresholds)
+          ? t('waterlineDesc', {
+              warn: thresholds.cpu_warning_pct,
+              crit: thresholds.cpu_critical_pct,
+            })
+          : t('waterlineDescCustom')
+      }
       action={
         <StatusBadge tone='neutral' className='font-mono tabular-nums'>
           {t('waterlineBadge', { count: summary.online_nodes })}

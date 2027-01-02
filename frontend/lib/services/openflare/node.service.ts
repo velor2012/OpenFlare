@@ -11,6 +11,7 @@ import type {
   NodeBootstrapToken,
   NodeFleetObservability,
   NodeFleetRange,
+  NodeFleetThresholds,
   NodeItem,
   NodeListQuery,
   NodeListResult,
@@ -102,6 +103,16 @@ export class NodeService extends OpenFlareBaseService {
       limit: options?.limit,
       realtime: options?.realtime ? 'true' : undefined,
     });
+  }
+
+  static async getObservabilityThresholds(): Promise<NodeFleetThresholds> {
+    return this.get<NodeFleetThresholds>('/observability/thresholds');
+  }
+
+  static async updateObservabilityThresholds(
+    payload: NodeFleetThresholds,
+  ): Promise<NodeFleetThresholds> {
+    return this.put<NodeFleetThresholds>('/observability/thresholds', payload);
   }
 
   static subscribeFleetObservability(

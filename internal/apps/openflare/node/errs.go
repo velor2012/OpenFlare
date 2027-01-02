@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	errInvalidNodeListQuery          = "invalid node list parameters"
-	errInvalidNodeObservabilityQuery = "invalidNodeObservabilityQuery"
+	errInvalidNodeListQuery           = "invalid node list parameters"
+	errInvalidNodeObservabilityQuery  = "invalidNodeObservabilityQuery"
+	errInvalidObservabilityThresholds = "invalidObservabilityThresholds"
 	errListNodesFailed               = "Failed to load nodes"
 	errNodeNameRequired              = "node name must not be empty"
 	errNodeIPTooLong                 = "Node IP must not exceed 64 characters"

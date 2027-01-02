@@ -415,6 +415,8 @@ export interface NodeFleetThresholds {
   memory_critical_pct: number;
   storage_warning_pct: number;
   storage_critical_pct: number;
+  load_warning_per_core?: number;
+  load_critical_per_core?: number;
   success_rate_slo_pct: number;
   success_rate_critical_pct?: number;
   latency_warning_ms: number;
