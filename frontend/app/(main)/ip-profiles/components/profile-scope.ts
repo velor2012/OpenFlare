@@ -1,9 +1,39 @@
+import type { useFormatter } from 'next-intl';
 import type {
   IPProfileFilters,
   IPProfile,
   IPProfilePage,
 } from '@/lib/services/openflare';
 import { isAddressOrCIDR } from '@/lib/utils/ip-profile';
+
+export const COMPACT_COUNT_THRESHOLD = 10_000;
+
+export function abbreviateRequestCount(
+  count: number,
+  fmt: ReturnType<typeof useFormatter>,
+) {
+  // Promote a unit as soon as rounding to one decimal would display 1,000.
+  const options = { maximumFractionDigits: 1 };
+  if (count >= 999_950_000)
+    return `${fmt.number(count / 1_000_000_000, options)}b`;
+  if (count >= 999_950) return `${fmt.number(count / 1_000_000, options)}m`;
+  return `${fmt.number(count / 1_000, options)}k`;
+}
+
+export function formatCompactCount(
+  count: number,
+  fmt: ReturnType<typeof useFormatter>,
+) {
+  const exact = fmt.number(count);
+  if (count > COMPACT_COUNT_THRESHOLD) {
+    return {
+      display: abbreviateRequestCount(count, fmt),
+      exact,
+      abbreviated: true,
+    };
+  }
+  return { display: exact, exact, abbreviated: false };
+}
 
 export type ProfileScope = {
   row: IPProfile;

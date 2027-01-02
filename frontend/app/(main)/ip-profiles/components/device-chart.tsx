@@ -16,6 +16,34 @@ import type {
   IPProfileStats,
 } from '@/lib/services/openflare';
 import { cn } from '@/lib/utils';
+import { formatCompactCount } from './profile-scope';
+
+function CompactCount({
+  value,
+  fmt,
+  className,
+}: {
+  value: number;
+  fmt: ReturnType<typeof useFormatter>;
+  className?: string;
+}) {
+  const formatted = formatCompactCount(value, fmt);
+  return (
+    <span
+      className={className}
+      title={formatted.abbreviated ? formatted.exact : undefined}
+    >
+      {formatted.abbreviated ? (
+        <>
+          <span aria-hidden='true'>{formatted.display}</span>
+          <span className='sr-only'>{formatted.exact}</span>
+        </>
+      ) : (
+        formatted.display
+      )}
+    </span>
+  );
+}
 
 export function OperatingSystemDonut({
   items,
@@ -63,6 +91,10 @@ export function OperatingSystemDonut({
   const sizeClass = compact ? 'size-24' : 'size-28';
   const innerRadius = compact ? 28 : 34;
   const outerRadius = compact ? 42 : 50;
+  const initialDimension = compact
+    ? { width: 96, height: 96 }
+    : { width: 112, height: 112 };
+  const totalCount = formatCompactCount(total, fmt);
 
   return (
     <div
@@ -76,7 +108,8 @@ export function OperatingSystemDonut({
       <div className={cn('relative mx-auto shrink-0', sizeClass)}>
         <ChartContainer
           config={chartConfig}
-          className='aspect-auto h-full w-full'
+          initialDimension={initialDimension}
+          className='relative z-10 aspect-auto h-full w-full'
         >
           <PieChart>
             <Pie
@@ -90,6 +123,7 @@ export function OperatingSystemDonut({
               paddingAngle={chartData.length > 1 ? 2 : 0}
               cornerRadius={2}
               strokeWidth={0}
+              isAnimationActive={false}
             >
               {chartData.map((entry) => (
                 <Cell key={entry.id} fill={entry.fill} />
@@ -97,6 +131,8 @@ export function OperatingSystemDonut({
             </Pie>
             <ChartTooltip
               cursor={false}
+              allowEscapeViewBox={{ x: true, y: true }}
+              wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
               content={
                 <ChartTooltipContent
                   hideLabel
@@ -122,14 +158,15 @@ export function OperatingSystemDonut({
             />
           </PieChart>
         </ChartContainer>
-        <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-2 text-center'>
+        <div className='pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center px-2 text-center'>
           <span
+            title={totalCount.abbreviated ? totalCount.exact : undefined}
             className={cn(
               'font-semibold tabular-nums tracking-tight text-foreground leading-none',
               compact ? 'text-xs' : 'text-sm',
             )}
           >
-            {fmt.number(total)}
+            {totalCount.display}
           </span>
           {!compact && (
             <span className='text-[11px] text-muted-foreground mt-0.5'>
@@ -154,9 +191,11 @@ export function OperatingSystemDonut({
             </span>
             <span className='shrink-0 tabular-nums whitespace-nowrap'>
               {!compact && (
-                <span className='text-muted-foreground mr-1.5'>
-                  {fmt.number(entry.value)}
-                </span>
+                <CompactCount
+                  value={entry.value}
+                  fmt={fmt}
+                  className='text-muted-foreground mr-1.5'
+                />
               )}
               <span className='font-medium text-foreground'>
                 {fmt.number(entry.share, {
@@ -214,7 +253,7 @@ export function BrowserBarList({
                 {item.value}
               </span>
               <span className='shrink-0 tabular-nums whitespace-nowrap text-muted-foreground'>
-                {fmt.number(item.requests)}
+                <CompactCount value={item.requests} fmt={fmt} />
                 {' · '}
                 <span className='font-medium text-foreground'>
                   {fmt.number(share, {
@@ -283,9 +322,11 @@ export function DeviceSummary({ stats }: { stats: IPProfileStats }) {
                 >
                   {row.value}
                 </span>
-                <span className='shrink-0 tabular-nums text-muted-foreground'>
-                  {fmt.number(row.requests)}
-                </span>
+                <CompactCount
+                  value={row.requests}
+                  fmt={fmt}
+                  className='shrink-0 tabular-nums text-muted-foreground'
+                />
               </li>
             ))}
           </ul>

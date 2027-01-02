@@ -28,6 +28,7 @@
     "scored": "Scored",
     "pending": "Pending",
     "unavailable": "Unavailable",
+    "unavailableHint": "Risk scores for some sources are temporarily unavailable. Try again shortly.",
     "insufficient": "Insufficient data",
     "coverage": "Eligible sample share",
     "basis": "Records from the last 30 days: {eligible} of {observed} eligible, {episodes} episodes.",

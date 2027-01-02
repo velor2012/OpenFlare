@@ -690,3 +690,106 @@ it('renders the simplified OS/browser/UA summary and loads 50-item batches in th
     await within(dialog).findByText('host-detail.example.test'),
   ).toBeVisible();
 });
+
+it('shows a retryable notice when assessments are unavailable', async () => {
+  const user = userEvent.setup();
+  const unavailablePage: IPProfilePage = {
+    ...data,
+    items: [
+      {
+        ...row,
+        assessment: { status: 'unavailable', score: null, confidence: null },
+      },
+    ],
+    total_ip: 1,
+    has_more: false,
+  };
+  const { list } = mount(unavailablePage);
+
+  const notice = await screen.findByTestId('ip-profile-assessment-unavailable');
+  expect(notice).toHaveTextContent(t.unavailableHint);
+
+  list.mockResolvedValueOnce({
+    ...data,
+    items: [scored],
+    total_ip: 1,
+    has_more: false,
+  });
+  await user.click(within(notice).getByTestId('ip-profile-assessment-retry'));
+
+  await waitFor(() => {
+    expect(
+      screen.queryByTestId('ip-profile-assessment-unavailable'),
+    ).not.toBeInTheDocument();
+  });
+  expect(list).toHaveBeenCalledTimes(2);
+});
+
+it('abbreviates large counts in device analysis and distribution dialog while keeping exact tooltips', async () => {
+  const user = userEvent.setup();
+  const { stats } = mount();
+  vi.spyOn(AccessLogService, 'ipRanks').mockImplementation(
+    async ({ dimension }) => {
+      if (dimension === 'path') {
+        return {
+          dimension: 'path',
+          offset: 0,
+          limit: 50,
+          total: 12_345,
+          has_more: false,
+          items: [{ value: '/hot', requests: 40_296 }],
+        };
+      }
+      return {
+        dimension,
+        offset: 0,
+        limit: 50,
+        total: 1,
+        has_more: false,
+        items: [{ value: 'Uptime-Kuma/2.5.13', requests: 26_818 }],
+      };
+    },
+  );
+  stats.mockResolvedValueOnce({
+    remote_addr: row.remote_addr,
+    since: data.since,
+    until: data.until,
+    requests: 50_378,
+    server_errors: 0,
+    bytes_in: 300,
+    bytes_out: 1200,
+    unique_hosts: 1,
+    unique_paths: 12_345,
+    unique_user_agents: 1,
+    top_hosts: [{ value: 'host.example.test', requests: 50_378 }],
+    top_paths: [{ value: '/hot', requests: 40_296 }],
+    top_user_agents: [{ value: 'Uptime-Kuma/2.5.13', requests: 26_818 }],
+    operating_systems: [{ value: 'Other', requests: 50_378 }],
+    browsers: [{ value: 'Other', requests: 50_378 }],
+    trend: [{ at: data.since, requests: 50_378, security_hits: 0 }],
+    bucket_seconds: 1440,
+  });
+
+  await user.click(await screen.findByTestId('ip-profile-tab-stats'));
+  const deviceSection = await screen.findByTestId('ip-profile-device-analysis');
+  const fiftyK = deviceSection.querySelectorAll('[title="50,378"]');
+  expect(fiftyK.length).toBeGreaterThanOrEqual(2);
+  for (const el of fiftyK) {
+    expect(el).toHaveTextContent('50.4k');
+  }
+  expect(deviceSection.querySelector('[title="26,818"]')).toHaveTextContent(
+    '26.8k',
+  );
+
+  await user.click(screen.getByTestId('ip-profile-distribution-more'));
+  const dialog = await screen.findByTestId('ip-profile-distribution-dialog');
+  await waitFor(() => {
+    expect(dialog.querySelector('[title="40,296"]')).toHaveTextContent('40.3k');
+  });
+  expect(dialog.querySelector('[title="26,818"]')).toHaveTextContent('26.8k');
+  const twelveK = dialog.querySelectorAll('[title="12,345"]');
+  expect(twelveK.length).toBeGreaterThanOrEqual(1);
+  for (const el of twelveK) {
+    expect(el).toHaveTextContent('12.3k');
+  }
+});

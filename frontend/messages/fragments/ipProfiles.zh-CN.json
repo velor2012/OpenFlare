@@ -28,6 +28,7 @@
     "scored": "已评分",
     "pending": "待评分",
     "unavailable": "评分不可用",
+    "unavailableHint": "部分来源的风险分暂时无法读取，请稍后重试。",
     "insufficient": "数据不足",
     "coverage": "有效样本占比",
     "basis": "近 30 天记录，{eligible} / {observed} 有效，{episodes} 个行为段。",

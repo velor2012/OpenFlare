@@ -82,6 +82,9 @@ func (reviewReader) Assessments(ctx context.Context, ips []netip.Addr, asOf time
 		logger.ErrorF(ctx, "[Observability] read IP assessments: %v", err)
 		return nil, err
 	}
+	if ctx.Err() != nil {
+		logger.WarnF(ctx, "[Observability] read IP assessments exceeded budget: %v", ctx.Err())
+	}
 	out := make(map[netip.Addr]cpobs.IPAssessment, len(reviews))
 	for ip, r := range reviews {
 		if r.Eligible == 0 {

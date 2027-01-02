@@ -62,4 +62,15 @@ func TestIPAssessmentContract(t *testing.T) {
 	fake.Status = riskInsufficient
 	fake.Eligible = 0
 	require.Equal(t, IPAssessment{Status: riskInsufficient}, validateAssessment(fake, now))
+
+	expiredCtx, cancel := context.WithDeadline(t.Context(), now.Add(-time.Second))
+	defer cancel()
+	partial := attachAssessments(expiredCtx, rows, now, profileReaderFunc(func(context.Context, []netip.Addr, time.Time) (map[netip.Addr]IPAssessment, error) {
+		return map[netip.Addr]IPAssessment{
+			netip.MustParseAddr("192.0.2.10"): {Status: "scored", Score: &zero, Confidence: func() *float64 { v := 0.8; return &v }(), AssessedAt: &now, ModelVersion: "test-only"},
+		}, nil
+	}))
+	require.Equal(t, riskScored, partial[0].Assessment.Status)
+	require.Equal(t, riskUnavailable, partial[1].Assessment.Status)
+	require.Equal(t, riskInsufficient, partial[2].Assessment.Status)
 }

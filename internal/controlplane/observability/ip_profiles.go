@@ -95,7 +95,7 @@ func attachAssessments(ctx context.Context, rows []m.NodeAccessLogIPSummary, asO
 	if reader == nil || len(addresses) == 0 {
 		return out
 	}
-	const budget = 150 * time.Millisecond
+	const budget = 1 * time.Second
 	readCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	values, err := reader.Assessments(readCtx, addresses, asOf)
@@ -104,12 +104,14 @@ func attachAssessments(ctx context.Context, rows []m.NodeAccessLogIPSummary, asO
 			continue
 		}
 		addr, _ := netip.ParseAddr(item.Summary.RemoteAddr)
-		if err != nil || readCtx.Err() != nil {
+		if err != nil {
 			out[i].Assessment.Status = riskUnavailable
 			continue
 		}
 		if value, ok := values[addr.Unmap()]; ok {
 			out[i].Assessment = validateAssessment(value, asOf)
+		} else if readCtx.Err() != nil {
+			out[i].Assessment.Status = riskUnavailable
 		}
 	}
 	return out

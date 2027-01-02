@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import {
+  AlertCircle,
   ArrowUpRight,
   Copy,
   Download,
@@ -59,6 +60,7 @@ import { RiskTab } from './components/risk-tab';
 import { TrafficTab } from './components/traffic-tab';
 import { addressBits } from '@/lib/utils/ip-profile';
 import {
+  formatCompactCount,
   validProfileSearch,
   exportProfilePage,
   requestHref,
@@ -76,6 +78,7 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
   const groups = scope.row.groups ?? [];
   const visibleGroups = groups.slice(0, 2);
   const overflowCount = groups.length - visibleGroups.length;
+  const requestCount = formatCompactCount(scope.row.total_requests, fmt);
   return (
     <Tabs defaultValue='risk' className='flex h-full min-h-0 flex-col gap-0'>
       <div className='shrink-0 border-b bg-card px-4 pt-3.5 pb-3'>
@@ -122,9 +125,13 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
                 <ProfileScore assessment={scope.row.assessment} />
               </span>
               <span aria-hidden='true'>·</span>
-              <span>
+              <span
+                title={
+                  requestCount.abbreviated ? requestCount.exact : undefined
+                }
+              >
                 {t('totalRequestsInline', {
-                  n: fmt.number(scope.row.total_requests),
+                  n: requestCount.display,
                 })}
               </span>
             </div>
@@ -283,6 +290,7 @@ function Profiles({
 }) {
   const t = useTranslations('ipProfiles');
   const td = useTranslations('requestDesk');
+  const tc = useTranslations('common');
   const mobile = useIsMobile();
   const [draft, setDraft] = useState(initial);
   const [params, setParams] = useState<IPProfileFilters>({
@@ -308,10 +316,16 @@ function Profiles({
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const pages = result.data?.pages;
   const data = pages?.[0];
   const exportPage = pages?.[visiblePage];
+  const hasUnavailableAssessment = Boolean(
+    pages?.some((page) =>
+      page.items.some((item) => item.assessment.status === 'unavailable'),
+    ),
+  );
   const current =
     pages
       ?.map((p) => p.items.find((r) => r.remote_addr === selected))
@@ -458,39 +472,64 @@ function Profiles({
             }
           />
         ) : (
-          <div className='grid flex-1 min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_clamp(19rem,32%,25rem)]'>
-            <ProfileList
-              pages={pages}
-              active={current?.remote_addr}
-              select={setSelected}
-              onVisiblePage={setVisiblePage}
-              more={result.hasNextPage}
-              loading={result.isFetchingNextPage}
-              failed={result.isFetchNextPageError}
-              load={() => void result.fetchNextPage({ cancelRefetch: false })}
-            />
-            {mobile ? (
-              <Sheet
-                open={!!active}
-                onOpenChange={(v) => {
-                  if (!v) setSelected('');
-                }}
+          <>
+            {hasUnavailableAssessment && (
+              <div
+                role='status'
+                data-testid='ip-profile-assessment-unavailable'
+                className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-foreground'
               >
-                <SheetContent className='flex flex-col gap-0 overflow-hidden p-0'>
-                  <SheetHeader className='sr-only'>
-                    <SheetTitle>{t('title')}</SheetTitle>
-                  </SheetHeader>
-                  <div className='flex min-h-0 flex-1 flex-col'>{active}</div>
-                </SheetContent>
-              </Sheet>
-            ) : (
-              active && (
-                <aside className='flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card'>
-                  {active}
-                </aside>
-              )
+                <span className='flex min-w-0 items-center gap-2'>
+                  <AlertCircle className='size-4 shrink-0 text-warning' />
+                  <span>{t('unavailableHint')}</span>
+                </span>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  data-testid='ip-profile-assessment-retry'
+                  disabled={result.isFetching}
+                  onClick={() => void result.refetch()}
+                >
+                  <RefreshCw className='size-3' />
+                  {tc('retry')}
+                </Button>
+              </div>
             )}
-          </div>
+            <div className='grid flex-1 min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_clamp(19rem,32%,25rem)]'>
+              <ProfileList
+                pages={pages}
+                active={current?.remote_addr}
+                select={setSelected}
+                onVisiblePage={setVisiblePage}
+                more={result.hasNextPage}
+                loading={result.isFetchingNextPage}
+                failed={result.isFetchNextPageError}
+                load={() => void result.fetchNextPage({ cancelRefetch: false })}
+              />
+              {mobile ? (
+                <Sheet
+                  open={!!active}
+                  onOpenChange={(v) => {
+                    if (!v) setSelected('');
+                  }}
+                >
+                  <SheetContent className='flex flex-col gap-0 overflow-hidden p-0'>
+                    <SheetHeader className='sr-only'>
+                      <SheetTitle>{t('title')}</SheetTitle>
+                    </SheetHeader>
+                    <div className='flex min-h-0 flex-1 flex-col'>{active}</div>
+                  </SheetContent>
+                </Sheet>
+              ) : (
+                active && (
+                  <aside className='flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card'>
+                    {active}
+                  </aside>
+                )
+              )}
+            </div>
+          </>
         ))
       )}
     </PageContainer>

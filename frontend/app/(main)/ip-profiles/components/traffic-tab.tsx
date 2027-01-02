@@ -16,7 +16,7 @@ import {
 import { formatBytes } from '@/lib/utils/metrics';
 import { DeviceSummary } from './device-chart';
 import { DistributionDialog } from './distribution-dialog';
-import type { ProfileScope } from './profile-scope';
+import { formatCompactCount, type ProfileScope } from './profile-scope';
 
 function Rankings({
   values,
@@ -45,7 +45,14 @@ function Rankings({
                 {row.value}
               </span>
               <span className='whitespace-nowrap tabular-nums'>
-                {fmt.number(row.requests)} /{' '}
+                {(() => {
+                  const count = formatCompactCount(row.requests, fmt);
+                  return (
+                    <span title={count.abbreviated ? count.exact : undefined}>
+                      {count.display}
+                    </span>
+                  );
+                })()} /{' '}
                 {fmt.number(row.requests / total, {
                   style: 'percent',
                   maximumFractionDigits: 1,
@@ -88,23 +95,36 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
     );
   const s = result.data;
   if (!s.requests) return <EmptyInline message={t('missing')} />;
+  const requests = formatCompactCount(s.requests, fmt);
+  const hosts = formatCompactCount(s.unique_hosts, fmt);
+  const errors = formatCompactCount(s.server_errors, fmt);
+  const paths = formatCompactCount(s.unique_paths, fmt);
   const metrics = [
-    ['requestsCount', fmt.number(s.requests)],
-    ['in', formatBytes(s.bytes_in)],
-    ['hosts', fmt.number(s.unique_hosts)],
-    ['errors', fmt.number(s.server_errors)],
-    ['out', formatBytes(s.bytes_out)],
-    ['paths', fmt.number(s.unique_paths)],
+    [
+      'requestsCount',
+      requests.display,
+      requests.abbreviated ? requests.exact : undefined,
+    ],
+    ['in', formatBytes(s.bytes_in), undefined],
+    ['hosts', hosts.display, hosts.abbreviated ? hosts.exact : undefined],
+    ['errors', errors.display, errors.abbreviated ? errors.exact : undefined],
+    ['out', formatBytes(s.bytes_out), undefined],
+    ['paths', paths.display, paths.abbreviated ? paths.exact : undefined],
   ] as const;
   return (
     <div className='space-y-4 min-w-0'>
       <section>
         <h3 className='text-sm font-semibold mb-2'>{t('totals')}</h3>
         <dl className='grid grid-cols-2 sm:grid-cols-3 gap-3'>
-          {metrics.map(([k, v]) => (
+          {metrics.map(([k, v, exact]) => (
             <div key={k}>
               <dt className='text-xs text-muted-foreground'>{t(k)}</dt>
-              <dd className='font-medium tabular-nums break-words'>{v}</dd>
+              <dd
+                className='font-medium tabular-nums break-words'
+                title={exact}
+              >
+                {v}
+              </dd>
             </div>
           ))}
         </dl>

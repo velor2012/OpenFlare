@@ -16,21 +16,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ProfileScore } from './profile-score';
+import {
+  COMPACT_COUNT_THRESHOLD,
+  abbreviateRequestCount,
+} from './profile-scope';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/utils/metrics';
 import type { IPProfilePage } from '@/lib/services/openflare';
-
-function abbreviateRequestCount(
-  count: number,
-  fmt: ReturnType<typeof useFormatter>,
-) {
-  // Promote a unit as soon as rounding to one decimal would display 1,000.
-  const options = { maximumFractionDigits: 1 };
-  if (count >= 999_950_000)
-    return `${fmt.number(count / 1_000_000_000, options)}b`;
-  if (count >= 999_950) return `${fmt.number(count / 1_000_000, options)}m`;
-  return `${fmt.number(count / 1_000, options)}k`;
-}
 
 type Props = {
   pages: IPProfilePage[];
@@ -177,7 +169,7 @@ export function ProfileList({
                     <ProfileScore assessment={a} />
                   </TableCell>
                   <TableCell>
-                    {row.total_requests > 10_000 ? (
+                    {row.total_requests > COMPACT_COUNT_THRESHOLD ? (
                       <span title={requests}>
                         <span aria-hidden='true'>
                           {abbreviateRequestCount(row.total_requests, fmt)}

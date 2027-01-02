@@ -24,7 +24,7 @@ import {
   type IPProfileStats,
 } from '@/lib/services/openflare';
 import { BrowserBarList, OperatingSystemDonut } from './device-chart';
-import type { ProfileScope } from './profile-scope';
+import { formatCompactCount, type ProfileScope } from './profile-scope';
 
 const PAGE_BATCH_SIZE = 50;
 
@@ -150,9 +150,17 @@ function InfiniteRankPane({
               </div>
             </div>
             <span className='shrink-0 text-right tabular-nums whitespace-nowrap'>
-              <span className='font-medium text-foreground'>
-                {fmt.number(row.requests)}
-              </span>
+              {(() => {
+                const count = formatCompactCount(row.requests, fmt);
+                return (
+                  <span
+                    className='font-medium text-foreground'
+                    title={count.abbreviated ? count.exact : undefined}
+                  >
+                    {count.display}
+                  </span>
+                );
+              })()}
               {showShare && (
                 <span className='text-muted-foreground'>
                   {' / '}
@@ -192,7 +200,9 @@ function InfiniteRankPane({
             t('scrollForMore')
           )
         ) : (
-          t('loadedAll', { total: fmt.number(totalDistinct) })
+          t('loadedAll', {
+            total: formatCompactCount(totalDistinct, fmt).display,
+          })
         )}
       </div>
     </div>
@@ -218,6 +228,12 @@ export function DistributionDialog({
   const [hostTotal, setHostTotal] = useState<number>(stats.unique_hosts);
 
   const activeAccessTotal = accessTab === 'path' ? pathTotal : hostTotal;
+  const osCount = formatCompactCount(stats.operating_systems.length, fmt);
+  const browserCount = formatCompactCount(stats.browsers.length, fmt);
+  const uaCount = formatCompactCount(uaTotal, fmt);
+  const activeAccessCount = formatCompactCount(activeAccessTotal, fmt);
+  const pathCount = formatCompactCount(pathTotal, fmt);
+  const hostCount = formatCompactCount(hostTotal, fmt);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -247,10 +263,11 @@ export function DistributionDialog({
             <div className='shrink-0 rounded-lg border p-3.5 space-y-2.5'>
               <div className='flex items-center justify-between text-xs'>
                 <span className='font-medium'>{t('osTitle')}</span>
-                <span className='text-muted-foreground tabular-nums'>
-                  {t('distinctCount', {
-                    n: fmt.number(stats.operating_systems.length),
-                  })}
+                <span
+                  className='text-muted-foreground tabular-nums'
+                  title={osCount.abbreviated ? osCount.exact : undefined}
+                >
+                  {t('distinctCount', { n: osCount.display })}
                 </span>
               </div>
               <OperatingSystemDonut items={stats.operating_systems} />
@@ -259,10 +276,13 @@ export function DistributionDialog({
             <div className='shrink-0 rounded-lg border p-3.5 space-y-2.5'>
               <div className='flex items-center justify-between text-xs'>
                 <span className='font-medium'>{t('browserTitle')}</span>
-                <span className='text-muted-foreground tabular-nums'>
-                  {t('distinctCount', {
-                    n: fmt.number(stats.browsers.length),
-                  })}
+                <span
+                  className='text-muted-foreground tabular-nums'
+                  title={
+                    browserCount.abbreviated ? browserCount.exact : undefined
+                  }
+                >
+                  {t('distinctCount', { n: browserCount.display })}
                 </span>
               </div>
               <BrowserBarList
@@ -275,8 +295,11 @@ export function DistributionDialog({
             <div className='flex min-h-0 flex-1 flex-col gap-2'>
               <div className='flex shrink-0 items-center justify-between text-xs'>
                 <span className='font-medium'>{t('uaTitle')}</span>
-                <span className='text-muted-foreground tabular-nums'>
-                  {t('distinctCount', { n: fmt.number(uaTotal) })}
+                <span
+                  className='text-muted-foreground tabular-nums'
+                  title={uaCount.abbreviated ? uaCount.exact : undefined}
+                >
+                  {t('distinctCount', { n: uaCount.display })}
                 </span>
               </div>
               <InfiniteRankPane
@@ -298,8 +321,15 @@ export function DistributionDialog({
           <div className='flex min-h-0 min-w-0 flex-col gap-3 p-5 lg:h-full'>
             <div className='flex shrink-0 flex-wrap items-center justify-between gap-2'>
               <h3 className='text-sm font-semibold'>{t('accessSection')}</h3>
-              <span className='text-xs text-muted-foreground tabular-nums'>
-                {t('distinctCount', { n: fmt.number(activeAccessTotal) })}
+              <span
+                className='text-xs text-muted-foreground tabular-nums'
+                title={
+                  activeAccessCount.abbreviated
+                    ? activeAccessCount.exact
+                    : undefined
+                }
+              >
+                {t('distinctCount', { n: activeAccessCount.display })}
               </span>
             </div>
 
@@ -314,8 +344,11 @@ export function DistributionDialog({
                   data-testid='ip-profile-distribution-tab-paths'
                 >
                   {t('topPaths')}
-                  <span className='ml-1.5 tabular-nums text-muted-foreground'>
-                    {fmt.number(pathTotal)}
+                  <span
+                    className='ml-1.5 tabular-nums text-muted-foreground'
+                    title={pathCount.abbreviated ? pathCount.exact : undefined}
+                  >
+                    {pathCount.display}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger
@@ -323,8 +356,11 @@ export function DistributionDialog({
                   data-testid='ip-profile-distribution-tab-hosts'
                 >
                   {t('topHosts')}
-                  <span className='ml-1.5 tabular-nums text-muted-foreground'>
-                    {fmt.number(hostTotal)}
+                  <span
+                    className='ml-1.5 tabular-nums text-muted-foreground'
+                    title={hostCount.abbreviated ? hostCount.exact : undefined}
+                  >
+                    {hostCount.display}
                   </span>
                 </TabsTrigger>
               </TabsList>
