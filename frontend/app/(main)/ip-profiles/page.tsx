@@ -57,7 +57,11 @@ function ProfileDetail({ scope }: { scope: ProfileScope }) {
     <Tabs defaultValue='risk'>
       <TabsList variant='line' className='w-full'>
         <TabsTrigger value='risk'>{t('portrait')}</TabsTrigger>
-        <TabsTrigger value='stats' disabled={!valid}>
+        <TabsTrigger
+          value='stats'
+          disabled={!valid}
+          data-testid='ip-profile-tab-stats'
+        >
           {t('stats')}
         </TabsTrigger>
       </TabsList>

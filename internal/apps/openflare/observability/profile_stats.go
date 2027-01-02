@@ -6,6 +6,7 @@ package observability
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,11 @@ import (
 	m "github.com/Rain-kl/OpenFlare/internal/model/analytics"
 	"github.com/Rain-kl/OpenFlare/internal/shared/response"
 	"github.com/gin-gonic/gin"
+)
+
+const (
+	defaultProfileRankLimit = 5
+	maxProfileRankLimit     = 100
 )
 
 type profileRank struct {
@@ -32,6 +38,7 @@ type profileStats struct {
 	UniquePaths   int64               `json:"unique_paths"`
 	TopHosts      []profileRank       `json:"top_hosts"`
 	TopPaths      []profileRank       `json:"top_paths"`
+	DeviceTypes   []profileRank       `json:"device_types"`
 	Trend         []requestTrendPoint `json:"trend"`
 	BucketSeconds int64               `json:"bucket_seconds"`
 }
@@ -55,6 +62,7 @@ func profileRanks(rows []m.ProfileRank) (int64, []profileRank) {
 // @Param waf_action query string false "all、observed、blocked，省略时统计全部请求"
 // @Param hours query int false "1 至 720 小时，默认 24"
 // @Param until query string false "清单返回的截止时间"
+// @Param limit query int false "排行条目上限，默认 5，最大 100"
 // @Success 200 {object} response.Any{data=profileStats}
 // @Failure 400 {object} response.Any
 // @Failure 403 {object} response.Any
@@ -70,6 +78,15 @@ func IPProfileStatsHandler(c *gin.Context) {
 	if abortObservabilityError(c, err) {
 		return
 	}
+	rankLimit := defaultProfileRankLimit
+	if raw, ok := c.GetQuery("limit"); ok {
+		n, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || n < 1 || n > maxProfileRankLimit {
+			response.AbortWithError(c, http.StatusBadRequest, "invalid profile rank limit")
+			return
+		}
+		rankLimit = n
+	}
 	// Reuse the validated time/action window. Preserve the raw spelling used
 	// for grouping instead of expanding equivalent network representations.
 	if q.RemoteAddrRange == nil || strings.Contains(c.Query("remote_addr"), "/") {
@@ -80,7 +97,7 @@ func IPProfileStatsHandler(c *gin.Context) {
 	const timeout = 8 * time.Second
 	ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 	defer cancel()
-	report, err := cpobs.IPProfileStats(ctx, q)
+	report, err := cpobs.IPProfileStats(ctx, q, rankLimit)
 	if err != nil {
 		response.AbortWithError(c, http.StatusServiceUnavailable, "IP statistics unavailable")
 		return
@@ -92,5 +109,6 @@ func IPProfileStatsHandler(c *gin.Context) {
 	}
 	out.UniqueHosts, out.TopHosts = profileRanks(report.Hosts)
 	out.UniquePaths, out.TopPaths = profileRanks(report.Paths)
+	_, out.DeviceTypes = profileRanks(report.DeviceTypes)
 	c.JSON(http.StatusOK, response.OK(out))
 }

@@ -16,14 +16,14 @@ import (
 
 // ProfileStats describes one observed address in a fixed request window.
 type ProfileStats struct {
-	Summary      m.OpenFlareAccessLogTrafficSummary
-	Timeline     RequestPage
-	Hosts, Paths []m.ProfileRank
+	Summary                    m.OpenFlareAccessLogTrafficSummary
+	Timeline                   RequestPage
+	Hosts, Paths, DeviceTypes  []m.ProfileRank
 }
 
 // IPProfileStats keeps original address spellings separate, like IPSummaries.
 // No prefix match and no open-ended query may broaden an address drill-down.
-func IPProfileStats(ctx context.Context, q model.OpenFlareAccessLogQuery) (ProfileStats, error) {
+func IPProfileStats(ctx context.Context, q model.OpenFlareAccessLogQuery, rankLimit int) (ProfileStats, error) {
 	a, err := netip.ParseAddr(q.RemoteAddr)
 	const maxWindow = 30 * 24 * time.Hour
 	if err != nil || a.Zone() != "" || q.Since.IsZero() || !q.Since.Before(q.Until) || q.Until.Sub(q.Since) > maxWindow {
@@ -44,11 +44,15 @@ func IPProfileStats(ctx context.Context, q model.OpenFlareAccessLogQuery) (Profi
 	if err != nil {
 		return ProfileStats{}, err
 	}
-	result.Hosts, err = st.AccessLogs.ProfileRanks(ctx, q, "host")
+	result.Hosts, err = st.AccessLogs.ProfileRanks(ctx, q, "host", rankLimit)
 	if err != nil {
 		return ProfileStats{}, err
 	}
-	result.Paths, err = st.AccessLogs.ProfileRanks(ctx, q, "path")
+	result.Paths, err = st.AccessLogs.ProfileRanks(ctx, q, "path", rankLimit)
+	if err != nil {
+		return ProfileStats{}, err
+	}
+	result.DeviceTypes, err = st.AccessLogs.ProfileDeviceTypes(ctx, q)
 	if err != nil {
 		return ProfileStats{}, err
 	}

@@ -662,6 +662,80 @@
                 }
             }
         },
+        "/api/v1/admin/automation/audit-logs/cleanup": {
+            "post": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-automation"
+                ],
+                "summary": "Delete automation audit records older than specified days",
+                "parameters": [
+                    {
+                        "description": "Cleanup threshold (0 deletes all records before now)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apps_openflare_automation.auditCleanupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/apps_openflare_automation.auditCleanupResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/automation/grants": {
             "delete": {
                 "produces": [
@@ -17652,6 +17726,12 @@
                         "type": "string",
                         "description": "清单返回的截止时间",
                         "name": "until",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "排行条目上限，默认 5，最大 100",
+                        "name": "limit",
                         "in": "query"
                     }
                 ],
@@ -44485,6 +44565,25 @@
                 }
             }
         },
+        "apps_openflare_automation.auditCleanupRequest": {
+            "type": "object",
+            "required": [
+                "older_than_days"
+            ],
+            "properties": {
+                "older_than_days": {
+                    "type": "integer"
+                }
+            }
+        },
+        "apps_openflare_automation.auditCleanupResponse": {
+            "type": "object",
+            "properties": {
+                "deleted": {
+                    "type": "integer"
+                }
+            }
+        },
         "apps_openflare_automation.mcpSettingsResponse": {
             "type": "object",
             "properties": {
@@ -48079,6 +48178,12 @@
                 },
                 "bytes_out": {
                     "type": "integer"
+                },
+                "device_types": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apps_openflare_observability.profileRank"
+                    }
                 },
                 "remote_addr": {
                     "type": "string"

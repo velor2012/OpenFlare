@@ -63,6 +63,7 @@ func TestRequestSearch(t *testing.T) {
 		require.NoError(t, db.Create(&flowOne).Error)
 		require.NoError(t, db.Create(&flowTwo).Error)
 		row := m.NodeAccessLog{ID: 101, LoggedAt: now, NodeID: "test", Host: "example.test", Path: "/one?PRIVATE", RemoteAddr: "192.0.2.1", RequestID: requestID, HTTPMethod: "POST", StatusCode: 200, DetailState: "collected",
+			UserAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile RAW_UA_MARKER",
 			CacheStatus: "-", CacheReason: "method",
 			WAFAudit:  `{"request":{"message":"PRIVATE"},"raw_units":7,"display_score":33.5,"actual_action":"observe"}`,
 			WAFAction: "observed", DetectionCount: 2, SecurityEvents: []m.RequestSecurityEvent{
@@ -86,6 +87,7 @@ func TestRequestSearch(t *testing.T) {
 			require.Equal(t, status, rec.Code, rec.Body.String())
 			require.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
 			require.NotContains(t, rec.Body.String(), "PRIVATE")
+			require.NotContains(t, rec.Body.String(), "RAW_UA_MARKER")
 			var out response.Response[profileStats]
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 			return out.Data
@@ -122,6 +124,11 @@ func TestRequestSearch(t *testing.T) {
 		require.EqualValues(t, 1, report.UniqueHosts)
 		require.Equal(t, []profileRank{{Value: "/one", Requests: 1}}, report.TopPaths)
 		require.Equal(t, []profileRank{{Value: "example.test", Requests: 1}}, report.TopHosts)
+		require.Equal(t, []profileRank{{Value: "Mobile", Requests: 1}}, report.DeviceTypes)
+		require.Equal(t, []profileRank{{Value: "/one", Requests: 1}}, stats("remote_addr=192.0.2.1&limit=20&until="+pg.Until.Format(time.RFC3339Nano), http.StatusOK).TopPaths)
+		for _, badLimit := range []string{"limit=0", "limit=-1", "limit=101", "limit=abc", "limit="} {
+			stats("remote_addr=192.0.2.1&"+badLimit, http.StatusBadRequest)
+		}
 		var tally int64
 		for _, sample := range report.Trend {
 			tally += sample.Requests

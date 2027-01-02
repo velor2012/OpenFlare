@@ -138,6 +138,10 @@ function mount(page: IPProfilePage = data) {
     unique_paths: 1,
     top_hosts: [{ value: 'app.example.test', requests: 19 }],
     top_paths: [{ value: '/demo', requests: 19 }],
+    device_types: [
+      { value: 'Desktop', requests: 12 },
+      { value: 'Mobile', requests: 7 },
+    ],
     trend: [{ at: data.since, requests: 19, security_hits: 1 }],
     bucket_seconds: 1440,
   });
@@ -565,4 +569,96 @@ it('quickly adds and removes an observed IP from manual IP groups inline without
       }),
     ),
   );
+});
+
+it('expands top paths and hosts in a dialog and renders the device breakdown', async () => {
+  const user = userEvent.setup();
+  const { stats } = mount();
+  const top5Paths = Array.from({ length: 5 }, (_, i) => ({
+    value: `/path-${i + 1}`,
+    requests: 10 - i,
+  }));
+  const top6Paths = [...top5Paths, { value: '/path-6', requests: 2 }];
+  const top5Hosts = Array.from({ length: 5 }, (_, i) => ({
+    value: `host-${i + 1}.example.test`,
+    requests: 10 - i,
+  }));
+  const top6Hosts = [
+    ...top5Hosts,
+    { value: 'host-6.example.test', requests: 2 },
+  ];
+  stats
+    .mockResolvedValueOnce({
+      remote_addr: row.remote_addr,
+      since: data.since,
+      until: data.until,
+      requests: 42,
+      server_errors: 0,
+      bytes_in: 300,
+      bytes_out: 1200,
+      unique_hosts: 6,
+      unique_paths: 6,
+      top_hosts: top5Hosts,
+      top_paths: top5Paths,
+      device_types: [
+        { value: 'Desktop', requests: 30 },
+        { value: 'Mobile', requests: 12 },
+      ],
+      trend: [{ at: data.since, requests: 42, security_hits: 0 }],
+      bucket_seconds: 1440,
+    })
+    .mockResolvedValueOnce({
+      remote_addr: row.remote_addr,
+      since: data.since,
+      until: data.until,
+      requests: 42,
+      server_errors: 0,
+      bytes_in: 300,
+      bytes_out: 1200,
+      unique_hosts: 6,
+      unique_paths: 6,
+      top_hosts: top6Hosts,
+      top_paths: top6Paths,
+      device_types: [
+        { value: 'Desktop', requests: 30 },
+        { value: 'Mobile', requests: 12 },
+      ],
+      trend: [{ at: data.since, requests: 42, security_hits: 0 }],
+      bucket_seconds: 1440,
+    });
+
+  await user.click(await screen.findByTestId('ip-profile-tab-stats'));
+  const deviceSection = await screen.findByTestId('ip-profile-device-analysis');
+  expect(within(deviceSection).getByText(t.deviceTypes.Desktop)).toBeVisible();
+  expect(within(deviceSection).getByText(t.deviceTypes.Mobile)).toBeVisible();
+  expect(within(deviceSection).getByText('71.4%')).toBeVisible();
+  expect(within(deviceSection).getByText('28.6%')).toBeVisible();
+
+  await user.click(screen.getByTestId('ip-profile-distribution-more'));
+  const dialog = await screen.findByTestId('ip-profile-distribution-dialog');
+  expect(await within(dialog).findByText('/path-6')).toBeVisible();
+  expect(stats).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      remote_addr: row.remote_addr,
+      limit: 100,
+    }),
+  );
+
+  await user.click(
+    within(dialog).getByTestId('ip-profile-distribution-tab-hosts'),
+  );
+  expect(await within(dialog).findByText('host-6.example.test')).toBeVisible();
+});
+
+it('reuses already loaded distribution items without refetching when all items fit in the initial result', async () => {
+  const user = userEvent.setup();
+  const { stats } = mount();
+  await user.click(await screen.findByTestId('ip-profile-tab-stats'));
+  expect(await screen.findByText('app.example.test')).toBeVisible();
+  expect(stats).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByTestId('ip-profile-distribution-more'));
+  const dialog = await screen.findByTestId('ip-profile-distribution-dialog');
+  expect(within(dialog).getByText('/demo')).toBeVisible();
+  expect(stats).toHaveBeenCalledTimes(1);
 });

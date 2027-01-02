@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import {
@@ -6,11 +7,14 @@ import {
   LoadingStateWithBorder,
 } from '@/components/common';
 import { TrendChart } from '@/components/data/trend-chart';
+import { Button } from '@/components/ui/button';
 import {
   AccessLogService,
   type IPProfileStats,
 } from '@/lib/services/openflare';
 import { formatBytes } from '@/lib/utils/metrics';
+import { DeviceChart } from './device-chart';
+import { DistributionDialog } from './distribution-dialog';
 import type { ProfileScope } from './profile-scope';
 
 function Rankings({
@@ -59,6 +63,7 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
   const t = useTranslations('ipProfiles');
   const td = useTranslations('requestDesk');
   const fmt = useFormatter();
+  const [distributionOpen, setDistributionOpen] = useState(false);
   const filters = {
     remote_addr: scope.row.remote_addr,
     hours: scope.hours,
@@ -131,7 +136,18 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
         />
       </section>
       <section className='pt-3 border-t border-dashed'>
-        <h3 className='text-sm font-semibold mb-3'>{t('distribution')}</h3>
+        <div className='flex items-center justify-between gap-2 mb-3'>
+          <h3 className='text-sm font-semibold'>{t('distribution')}</h3>
+          <Button
+            type='button'
+            variant='outline'
+            size='xs'
+            data-testid='ip-profile-distribution-more'
+            onClick={() => setDistributionOpen(true)}
+          >
+            {t('more')}
+          </Button>
+        </div>
         <div className='@container'>
           <div className='grid @lg:grid-cols-2 gap-4'>
             <Rankings
@@ -146,6 +162,16 @@ export function TrafficTab({ scope }: { scope: ProfileScope }) {
             />
           </div>
         </div>
+        <DistributionDialog
+          open={distributionOpen}
+          onOpenChange={setDistributionOpen}
+          scope={scope}
+          stats={s}
+        />
+      </section>
+      <section className='pt-3 border-t border-dashed'>
+        <h3 className='text-sm font-semibold mb-3'>{t('deviceAnalysis')}</h3>
+        <DeviceChart items={s.device_types} />
       </section>
     </div>
   );

@@ -1250,6 +1250,7 @@ export interface IPProfileStats {
   unique_paths: number;
   top_hosts: { value: string; requests: number }[];
   top_paths: { value: string; requests: number }[];
+  device_types: { value: string; requests: number }[];
   trend: NonNullable<RequestPage['trend']>;
   bucket_seconds: number;
 }

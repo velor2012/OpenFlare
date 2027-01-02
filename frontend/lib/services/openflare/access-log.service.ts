@@ -88,6 +88,7 @@ export class AccessLogService extends OpenFlareBaseService {
       remote_addr: string;
       hours: number;
       until: string;
+      limit?: number;
     },
   ): Promise<IPProfileStats> {
     return this.get<IPProfileStats>(
