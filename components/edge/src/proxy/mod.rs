@@ -235,6 +235,8 @@ pub struct ProxyService {
     pow: policy::PowState,
     access_logs: AccessLogBuffer,
     offline_tls: Option<crate::offline_tls::OfflineTls>,
+    http_port: u16,
+    tls_port: Option<u16>,
     http3_port: Option<u16>,
     http3_ready: Option<Arc<std::sync::atomic::AtomicBool>>,
     performance: LivePolicy,

@@ -116,7 +116,9 @@ impl ProxyService {
         ] {
             session.req_header_mut().remove_header(private);
         }
-        let host = request_host(session);
+        let host_and_port = request_host_and_port(session);
+        let request_port = host_and_port.as_ref().and_then(|(_, port)| *port);
+        let host = host_and_port.map(|(host, _)| host);
         *ctx = RequestLogContext::new(session, host.as_deref());
         let Some(config) = self.state.current() else {
             ctx.failure_reason = Some("edge_config");
@@ -205,14 +207,16 @@ impl ProxyService {
         }
         if !ctx.https && cert_id.is_some() && (route.redirect_http || route.site_auth_ttl_hours > 0)
         {
-            let location = format!(
-                "https://{}{}",
-                host,
+            let location = https_redirect_location(
+                &host,
+                request_port,
+                self.http_port,
+                self.tls_port,
                 session
                     .req_header()
                     .uri
                     .path_and_query()
-                    .map_or("/", |path| path.as_str())
+                    .map_or("/", |path| path.as_str()),
             );
             return respond_policy_decision(
                 session,
@@ -921,10 +925,13 @@ fn build_request_context(
     })
 }
 
-fn request_host(session: &Session) -> Option<String> {
+fn request_host_and_port(session: &Session) -> Option<(String, Option<u16>)> {
     let req = session.req_header();
     if let Some(authority) = req.uri.authority() {
-        return Some(authority.host().trim_end_matches('.').to_ascii_lowercase());
+        return Some((
+            authority.host().trim_end_matches('.').to_ascii_lowercase(),
+            authority.port_u16(),
+        ));
     }
     let authority: http::uri::Authority = req
         .headers
@@ -934,7 +941,32 @@ fn request_host(session: &Session) -> Option<String> {
         .trim()
         .parse()
         .ok()?;
-    Some(authority.host().trim_end_matches('.').to_ascii_lowercase())
+    Some((
+        authority.host().trim_end_matches('.').to_ascii_lowercase(),
+        authority.port_u16(),
+    ))
+}
+
+fn https_redirect_location(
+    host: &str,
+    request_port: Option<u16>,
+    http_port: u16,
+    tls_port: Option<u16>,
+    path_and_query: &str,
+) -> String {
+    let incoming_port = request_port.unwrap_or(80);
+    // Keep container port mappings (for example -p 80:8080 -p 443:8443) from
+    // leaking the internal TLS port when the client did not hit http_port directly.
+    let target_port = tls_port.filter(|&port| port != 443 && incoming_port == http_port);
+    let authority_host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    };
+    match target_port {
+        Some(port) => format!("https://{authority_host}:{port}{path_and_query}"),
+        None => format!("https://{authority_host}{path_and_query}"),
+    }
 }
 
 pub(super) fn request_cookie_header(headers: &http::HeaderMap) -> String {
@@ -1306,5 +1338,71 @@ mod tests {
             super::filter_request_body(&session2, &mut e2, true, &mut limit_exceeded).unwrap_err();
         assert_eq!(err.etype(), &HTTPStatus(413));
         assert_eq!(err.esource(), &pingora_error::ErrorSource::Downstream);
+    }
+
+    #[test]
+    fn https_redirect_uses_node_tls_port_only_for_direct_http_listener_traffic() {
+        use super::https_redirect_location;
+
+        assert_eq!(
+            https_redirect_location("example.com", None, 80, Some(443), "/login?a=1"),
+            "https://example.com/login?a=1"
+        );
+        assert_eq!(
+            https_redirect_location("example.com", None, 80, Some(8443), "/login?a=1"),
+            "https://example.com:8443/login?a=1"
+        );
+        assert_eq!(
+            https_redirect_location("example.com", Some(8080), 8080, Some(8443), "/"),
+            "https://example.com:8443/"
+        );
+        assert_eq!(
+            https_redirect_location("example.com", Some(8080), 8080, Some(443), "/"),
+            "https://example.com/"
+        );
+        // Mapped Docker default (-p 80:8080 -p 443:8443) must not leak :8443.
+        assert_eq!(
+            https_redirect_location("example.com", None, 8080, Some(8443), "/"),
+            "https://example.com/"
+        );
+        assert_eq!(
+            https_redirect_location("example.com", Some(80), 8080, Some(8443), "/"),
+            "https://example.com/"
+        );
+        assert_eq!(
+            https_redirect_location("example.com", None, 80, None, "/"),
+            "https://example.com/"
+        );
+        assert_eq!(
+            https_redirect_location("::1", Some(8080), 8080, Some(8443), "/"),
+            "https://[::1]:8443/"
+        );
+        assert_eq!(
+            https_redirect_location("[2001:db8::1]", None, 80, Some(9443), "/x"),
+            "https://[2001:db8::1]:9443/x"
+        );
+    }
+
+    #[tokio::test]
+    async fn request_host_and_port_parses_host_header_ports_and_ipv6() {
+        let (session, _guard) =
+            test_h1_session(b"GET / HTTP/1.1\r\nHost: Example.COM:8080\r\n\r\n").await;
+        assert_eq!(
+            super::request_host_and_port(&session),
+            Some(("example.com".into(), Some(8080)))
+        );
+
+        let (v6, _guard_v6) = test_h1_session(b"GET / HTTP/1.1\r\nHost: [::1]:8080\r\n\r\n").await;
+        assert_eq!(
+            super::request_host_and_port(&v6),
+            Some(("[::1]".into(), Some(8080)))
+        );
+
+        let (default_port, _guard_default) =
+            test_h1_session(b"GET / HTTP/1.1\r\nHost: example.com.\r\n\r\n").await;
+        assert_eq!(
+            super::request_host_and_port(&default_port),
+            Some(("example.com".into(), None))
+        );
     }
 }

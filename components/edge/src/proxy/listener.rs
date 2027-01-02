@@ -185,6 +185,8 @@ pub fn run_server(
             pow: Default::default(),
             access_logs,
             offline_tls: offline_tls.clone(),
+            http_port: listeners.http.port(),
+            tls_port: listeners.tls.map(|address| address.port()),
             http3_port: listeners
                 .http3
                 .map(|address| listeners.http3_advertise_port.unwrap_or(address.port())),
