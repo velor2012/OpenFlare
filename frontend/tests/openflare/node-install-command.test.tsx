@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { expect, it } from 'vitest';
 import { InstallCommand } from '@/app/(main)/nodes/components/install-command';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import type { NodeItem } from '@/lib/services/openflare';
 import en from '@/messages/en.json';
 import {
@@ -15,6 +16,22 @@ import {
   buildComputeInstallCommand,
   buildEdgeDockerInstallCommand,
 } from '@/app/(main)/nodes/components/node-utils';
+
+function renderInstallCommand(node: NodeItem, version = 'v4.5.0-canary.123') {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(['openflare', 'public-status'], { version });
+  return render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale='en' messages={en} timeZone='UTC'>
+        <TooltipProvider>
+          <InstallCommand node={node} />
+        </TooltipProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+}
 
 it('builds one shell line for installing or updating Compute on either channel', () => {
   const server = 'https://control.example.test';
@@ -78,6 +95,59 @@ it('uses the Edge image channel and includes the ports, volume and node credenti
   ).toContain('ghcr.io/rain-kl/openflare-edge:latest');
 });
 
+it('omits default overrides and emits custom local and docker options', () => {
+  const server = 'https://control.example.test';
+  const localDefault = buildEdgeInstallCommand(server, 'tok', 'stable', {
+    tokenType: 'node',
+    ofcPeerPort: 19943,
+    httpListen: '0.0.0.0:80',
+    tlsListen: '0.0.0.0:443',
+    installDir: '/opt/openflare-edge',
+    stateDir: '/var/lib/openflare-edge',
+  });
+  expect(localDefault).not.toMatch(/--(http|tls|install|state|no-service)/);
+
+  const localCustom = buildEdgeInstallCommand(server, 'tok', 'stable', {
+    tokenType: 'node',
+    ofcPeerPort: 20943,
+    httpListen: '0.0.0.0:8080',
+    tlsListen: '0.0.0.0:8443',
+    http3Listen: '0.0.0.0:8443',
+    http3AdvertisePort: 9443,
+    installDir: '/srv/edge',
+    stateDir: '/srv/edge-data',
+    noService: true,
+  });
+  expect(localCustom).toContain("--http-listen '0.0.0.0:8080'");
+  expect(localCustom).toContain("--tls-listen '0.0.0.0:8443'");
+  expect(localCustom).toContain("--http3-listen '0.0.0.0:8443'");
+  expect(localCustom).toContain('--http3-advertise-port 9443');
+  expect(localCustom).toContain("--install-dir '/srv/edge'");
+  expect(localCustom).toContain("--state-dir '/srv/edge-data'");
+  expect(localCustom).toContain('--no-service');
+
+  const dockerCustom = buildEdgeDockerInstallCommand(
+    server,
+    'tok',
+    'stable',
+    20943,
+    0,
+    {
+      httpPort: 8080,
+      tlsPort: null,
+      http3Port: 8443,
+      containerName: 'edge-custom',
+      volumeName: 'edge-vol',
+    },
+  );
+  expect(dockerCustom).toContain('--name edge-custom');
+  expect(dockerCustom).toContain('-p 8080:8080');
+  expect(dockerCustom).not.toContain(':8443');
+  expect(dockerCustom).toContain('OPENFLARE_EDGE_TLS_LISTEN=none');
+  expect(dockerCustom).not.toContain('OPENFLARE_EDGE_HTTP3_LISTEN');
+  expect(dockerCustom).toContain('-v edge-vol:/var/lib/openflare-edge');
+});
+
 it.each([
   ['canary', true],
   ['dev', true],
@@ -114,38 +184,60 @@ it.each([
   },
 );
 
-it('defaults to the controller channel and applies manual selection to both commands', async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity } },
-  });
-  client.setQueryData(['openflare', 'public-status'], {
-    version: 'v4.5.0-canary.123',
-  });
+it('shows one command at a time, switches method and channel, and updates via collapsible options', async () => {
   const user = userEvent.setup();
   const node = {
     node_type: 'edge_node',
     node_id: 'fixture',
     access_token: 'fixture-token',
   } as NodeItem;
-  const { container } = render(
-    <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale='en' messages={en} timeZone='UTC'>
-        <InstallCommand node={node} />
-      </NextIntlClientProvider>
-    </QueryClientProvider>,
-  );
+  const { container } = renderInstallCommand(node);
   const commands = () =>
     Array.from(container.querySelectorAll('pre'), (pre) => pre.textContent);
+
   await waitFor(() =>
     expect(commands()).toEqual([
       expect.stringContaining('install-openflare-edge.sh canary'),
-      expect.stringContaining('openflare-edge:canary'),
     ]),
   );
-  await user.click(screen.getByTestId('node-install-version'));
-  await user.click(await screen.findByTestId('node-install-stable'));
+
+  await user.click(screen.getByTestId('node-install-method-docker'));
   expect(commands()).toEqual([
-    expect.not.stringContaining('install-openflare-edge.sh canary'),
+    expect.stringContaining('openflare-edge:canary'),
+  ]);
+
+  await user.click(screen.getByTestId('node-install-stable'));
+  expect(commands()).toEqual([
     expect.stringContaining('openflare-edge:latest'),
   ]);
+
+  await user.click(screen.getByTestId('node-install-method-local'));
+  expect(commands()).toEqual([
+    expect.not.stringContaining('install-openflare-edge.sh canary'),
+  ]);
+
+  await user.click(screen.getByTestId('node-install-advanced-toggle'));
+  await user.type(
+    screen.getByTestId('node-install-http-listen'),
+    '0.0.0.0:8080',
+  );
+  await user.type(
+    screen.getByTestId('node-install-tls-listen'),
+    '0.0.0.0:8443',
+  );
+  await user.click(screen.getByTestId('node-install-http3-enabled'));
+  await user.click(screen.getByTestId('node-install-no-service'));
+
+  expect(commands()).toEqual([
+    expect.stringContaining("--tls-listen '0.0.0.0:8443'"),
+  ]);
+  expect(commands()[0]).toContain("--http-listen '0.0.0.0:8080'");
+  expect(commands()[0]).toContain("--http3-listen '0.0.0.0:443'");
+  expect(commands()[0]).toContain('--no-service');
+  expect(screen.getByTestId('node-install-override-count')).toBeTruthy();
+
+  await user.click(screen.getByTestId('node-install-reset-defaults'));
+  expect(commands()[0]).not.toContain('--tls-listen');
+  expect(commands()[0]).not.toContain('--http-listen');
+  expect(commands()[0]).not.toContain('--no-service');
 });

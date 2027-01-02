@@ -125,6 +125,19 @@ export function getServerUrl(value: string) {
 
 export const defaultOFCPeerListenPort = 19943;
 export const defaultTunnelIngressPort = 19944;
+export const defaultEdgeDockerHttpPort = 80;
+export const defaultEdgeDockerTlsPort = 443;
+export const defaultEdgeDockerContainerName = 'openflare-edge';
+export const defaultEdgeDockerVolumeName = 'openflare-edge-data';
+
+export interface EdgeDockerInstallOverrides {
+  httpPort?: number;
+  tlsPort?: number | null;
+  http3Port?: number;
+  http3AdvertisePort?: number;
+  containerName?: string;
+  volumeName?: string;
+}
 
 export function buildComputeInstallCommand(
   serverUrl: string,
@@ -149,20 +162,50 @@ export function buildEdgeDockerInstallCommand(
   channel: InstallChannel = 'stable',
   ofcPeerPort = defaultOFCPeerListenPort,
   tunnelIngressPort = defaultTunnelIngressPort,
+  overrides: EdgeDockerInstallOverrides = {},
 ) {
   const tag = channel === 'canary' ? 'canary' : 'latest';
   const image = `ghcr.io/rain-kl/openflare-edge:${tag}`;
+  const containerName =
+    overrides.containerName?.trim() || defaultEdgeDockerContainerName;
+  const volumeName =
+    overrides.volumeName?.trim() || defaultEdgeDockerVolumeName;
+  const httpPort = overrides.httpPort ?? defaultEdgeDockerHttpPort;
+  const tlsDisabled = overrides.tlsPort === null;
+  const tlsPort = tlsDisabled
+    ? null
+    : (overrides.tlsPort ?? defaultEdgeDockerTlsPort);
+  const http3Port = !tlsDisabled ? overrides.http3Port : undefined;
+  const http3AdvertisePort =
+    http3Port && overrides.http3AdvertisePort
+      ? overrides.http3AdvertisePort
+      : undefined;
+
   return [
     `docker pull ${image} && \\`,
-    '(docker rm -f openflare-edge 2>/dev/null || true) && \\',
-    'docker run -d --name openflare-edge --restart unless-stopped \\',
+    `(docker rm -f ${containerName} 2>/dev/null || true) && \\`,
+    `docker run -d --name ${containerName} --restart unless-stopped \\`,
     '  --cap-add=NET_RAW \\',
     `  -p ${ofcPeerPort}:${ofcPeerPort}/udp \\`,
     ...(tunnelIngressPort > 0
       ? [`  -p ${tunnelIngressPort}:${tunnelIngressPort}/tcp \\`]
       : []),
-    '  -p 80:8080 -p 443:8443 \\',
-    '  -v openflare-edge-data:/var/lib/openflare-edge \\',
+    tlsPort !== null
+      ? `  -p ${httpPort}:8080 -p ${tlsPort}:8443 \\`
+      : `  -p ${httpPort}:8080 \\`,
+    ...(http3Port ? [`  -p ${http3Port}:8443/udp \\`] : []),
+    `  -v ${volumeName}:/var/lib/openflare-edge \\`,
+    ...(tlsDisabled ? ['  -e OPENFLARE_EDGE_TLS_LISTEN=none \\'] : []),
+    ...(http3Port
+      ? [
+          '  -e OPENFLARE_EDGE_HTTP3_LISTEN=0.0.0.0:8443 \\',
+          ...(http3AdvertisePort
+            ? [
+                `  -e OPENFLARE_EDGE_HTTP3_ADVERTISE_PORT=${http3AdvertisePort} \\`,
+              ]
+            : []),
+        ]
+      : []),
     `  -e OPENFLARE_EDGE_SERVER_URL=${quoteShellArgument(serverUrl)} \\`,
     '  -e OPENFLARE_EDGE_TOKEN_TYPE=node \\',
     `  -e OPENFLARE_EDGE_TOKEN=${quoteShellArgument(agentToken)} \\`,
