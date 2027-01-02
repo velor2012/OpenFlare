@@ -31,7 +31,7 @@ export default function RootLayout({
   return (
     <html lang="zh-Hans" suppressHydrationWarning>
       <body>
-        <RootProvider search={{ options: { type: 'static' } }}>
+        <RootProvider search={{ enabled: false }}>
           {children}
         </RootProvider>
       </body>

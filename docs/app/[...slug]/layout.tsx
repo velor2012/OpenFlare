@@ -1,4 +1,6 @@
+import type { DefaultSearchDialogProps } from 'fumadocs-ui/components/dialog/search-default';
 import { I18nProvider } from 'fumadocs-ui/contexts/i18n';
+import { SearchProvider } from 'fumadocs-ui/contexts/search';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import { i18nProvider } from 'fumadocs-ui/i18n';
 import { baseOptions, translations } from '@/lib/layout.shared';
@@ -11,9 +13,13 @@ export default function ChineseDocsLayout({
 }>) {
   return (
     <I18nProvider {...i18nProvider(translations, 'zh')}>
-      <DocsLayout {...baseOptions('zh')} tree={source.getPageTree('zh')}>
-        {children}
-      </DocsLayout>
+      <SearchProvider<DefaultSearchDialogProps>
+        options={{ type: 'static', api: '/api/search/zh.json' }}
+      >
+        <DocsLayout {...baseOptions('zh')} tree={source.getPageTree('zh')}>
+          {children}
+        </DocsLayout>
+      </SearchProvider>
     </I18nProvider>
   );
 }
