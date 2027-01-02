@@ -116,17 +116,23 @@
 ### 界面结构与交互决策（先 `product-design` 后 `ui-design`，冲突时以本节为准）
 1. **路由形态**：顶层核心资源用**独立一级页**；同实体并行视角用 **Tab 页签**（每个 Tab 拆独立文件，`page.tsx` 只管 Tabs 状态，禁止同名空壳转发）；复杂配置/规则编辑器/深度详情用**二级页面**（`detail`/`editor`/`preview`/`[id]`，支持刷新直达与返回）。单文件超 ~600 行或职责过重时拆至邻近 `components/`；多路由共享骨架须抽配置驱动组件，禁止整页复制。
 2. **交互容器**：高频单字段启停用行内操作（`ListActionSwitch`）；不可逆危险确认或 ≤5 项字段快速操作用 `Dialog` / `ConfirmDialog`（严禁弹窗套弹窗，可逆常规操作不滥用确认框）；需保留列表上下文的中等详情/筛选用 `Sheet`；多区块重度编排用独立页。
-3. **层级与密度**：每视图仅突出一个主 CTA；首屏列表仅放标识、状态（`StatusBadge`）、核心指标与操作，长文本/原始载荷/低频字段收进详情或 `KeyValueGrid`。**拒绝卡片墙**——结构化数据用 `DataTableFrame`（数字/ID 加 `tabular-nums` 或 `font-mono`），简单集合用紧凑列表，时序观测用 ECharts。全局/阈值/凭据配置归入 `/admin/settings`、`/admin/system` 或各域 `settings`。
+3. **层级、密度与渐进式披露**：
+   - **极简与操作高效**：每视图仅突出一个主 CTA；先用留白、对齐和字号层级组织信息，再决定是否增加容器或边框，**拒绝卡片墙与嵌套盒子**。首屏列表仅放标识、状态（`StatusBadge`）、核心指标与操作，长文本/原始载荷/低频字段收进详情或 `KeyValueGrid`。结构化数据用 `DataTableFrame`（数字/ID 加 `tabular-nums` 或 `font-mono`），简单集合用紧凑列表，时序观测用 ECharts。全局/阈值/凭据配置归入 `/admin/settings`、`/admin/system` 或各域 `settings`。
+   - **渐进式披露（三级分层）**：禁止一上来平铺全部参数增加决策负担；默认值须安全合理，保证多数场景无需展开即可完成操作：
+     - **L1（核心参数，默认直出）**：仅展示最高频修改、直接决定核心行为的参数或意图预设。
+     - **L2（次级/高级选项，就地展开）**：使用 `Collapsible`（「更多选项」/「高级选项」）在原位折叠展开；若存在非默认修改，折叠标题须显示已修改项计数（`tabular-nums`），校验错误发生时须自动展开对应分区并定位错误，严禁将错误隐藏在折叠区内。在已有卡片或 `Sheet` 内部优先使用无外框顶分隔线（`border-t`）形态，避免边框嵌套。
+     - **L3（低频专家配置/重度编排，二级容器）**：跨多区块的复杂编排或专家级配置收进二级页（`detail`/`editor`/`[id]`）或 `Sheet` 抽屉，支持刷新直达与上下文保留；轻量级展开使用就地触发器，禁止仅为查看高级项滥用 `Dialog`。
+   - **可发现性与效率底线**：高频操作必须一键可达（行内操作、快捷预设、安全默认值），不得以极简为由将常用操作藏进多层折叠或下拉菜单；已定制项在折叠态下仍须提供可见摘要或计数反馈。
 4. **状态闭环**：工具栏固定「左标题/筛选、右主按钮」；完整覆盖 `LoadingState*`、`EmptyState*`/`EmptyInline`（区分「无数据」与「筛选无结果」）、`ErrorDisplay`/`ErrorInline`/`ErrorPage`，完成后按 `ui-design` 的 `Audit` 与 `Break` 自检。
 
 ### 组件目录与复用
 - 优先从 `@/components/common` 导入通用组件（`PageContainer`、`PageHeader`、`SectionCard`、状态组件、`ConfirmDialog`、`DataTableFrame`、`SearchInput`、`StatusBadge`、`KeyValueGrid`、`ListActions*`、`FileMimeIcon`、`FileImagePreview`、`BrandMark`、`LanguageSwitcher`）。**禁止**在业务页手写 `<AlertDialog>` 确认框、带清除搜索框或圆点/硬编码状态标签。
 - **目录边界**：跨页通用放 `components/common/`，应用壳层/全局导航放 `components/layout/`，shadcn 原语放 `components/ui/`，图表放 `components/data/`，单路由专属放邻近 `components/`（禁止跨业务域反向导入内部组件，禁止留零引用组件或 `"comingSoon"` 占位）。
 
-### 视觉令牌与扁平虚线风格
+### 视觉令牌与极简扁平风格
 - **页面壳层**：根容器用全宽 `PageContainer`（禁止页面级 `max-w-*` 限宽）；标题用 `PageHeader`（`lucide-react` 图标 `size-5 text-primary` 直接放置，禁套背景框；`h1` 为 `text-2xl font-semibold tracking-tight`）。图标统一用 `lucide-react` 的 `size-*`。
-- **虚线无阴影**：语义色走 `globals.css` 变量，变体不足时在 `components/ui/` 扩展（如 `Button` 的 `dashed`/`xs`、`Badge` 的 `success`/`warning`/`info`/`neutral`）。`<Card>`、`<SectionCard>`、`<DataTableFrame>` 及自定义容器统一 `border border-dashed` 且无阴影。
-- **样式红线**：严禁在业务 `className` 或图表中硬编码色值/渐变文字；严禁给非浮层容器加 `shadow-*`、`backdrop-blur-*` 或实线立体边框（`Dialog`/`Sheet`/`Popover`/菜单等浮层除外）。
+- **极简细线与无阴影**：语义色走 `globals.css` 变量（仅用于状态与主操作），变体不足时在 `components/ui/` 扩展（如 `Button` 的 `xs`/`dashed`、`Badge` 的 `success`/`warning`/`info`/`neutral`）。常规容器（卡片、表格、面板、输入框）采用**扁平无阴影的 1px 细实线（`border`）或留白/底部分隔线**；`border-dashed` 仅保留给空态、加载占位、拖拽槽位及次级添加按钮（`Button variant='dashed'`）。**过渡约束**：现有共享组件库尚未批量迁移，本次规范先约束新设计方向与后续重构；未明确要求时，勿顺带改动无关存量组件或页面（详见 `.agents/notes/proposed/architecture/2027-01-02-minimalist-progressive-disclosure-design-language.md`）。
+- **样式红线**：严禁在业务 `className` 或图表中硬编码色值/渐变文字；严禁给非浮层容器加 `shadow-*`、`backdrop-blur-*` 或立体厚重边框（`Dialog`/`Sheet`/`Popover`/菜单等浮层除外）。
 - **图表**：统一用 `frontend/components/data/chart-theme.ts` 的 `useChartThemePalette()` 取色，tooltip HTML 必须经 `escapeChartHtml()` 转义。
 
 ### 列表行内操作
