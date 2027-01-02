@@ -1238,6 +1238,16 @@ export interface IPProfilePage
   since: string;
   until: string;
 }
+export type IPProfileRankItem = { value: string; requests: number };
+export type IPProfileRankDimension = 'path' | 'host' | 'user_agent';
+export interface IPProfileRankPage {
+  dimension: IPProfileRankDimension;
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+  items: IPProfileRankItem[];
+}
 export interface IPProfileStats {
   remote_addr: string;
   since: string;
@@ -1248,9 +1258,12 @@ export interface IPProfileStats {
   bytes_out: number;
   unique_hosts: number;
   unique_paths: number;
-  top_hosts: { value: string; requests: number }[];
-  top_paths: { value: string; requests: number }[];
-  device_types: { value: string; requests: number }[];
+  unique_user_agents: number;
+  top_hosts: IPProfileRankItem[];
+  top_paths: IPProfileRankItem[];
+  top_user_agents: IPProfileRankItem[];
+  operating_systems: IPProfileRankItem[];
+  browsers: IPProfileRankItem[];
   trend: NonNullable<RequestPage['trend']>;
   bucket_seconds: number;
 }

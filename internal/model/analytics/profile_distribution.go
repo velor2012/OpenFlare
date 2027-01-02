@@ -9,3 +9,9 @@ type ProfileRank struct {
 	Hits           int64
 	DistinctValues int64
 }
+
+// ProfileClientBreakdown holds OS and browser counts parsed from user agents.
+type ProfileClientBreakdown struct {
+	OperatingSystems []ProfileRank
+	Browsers         []ProfileRank
+}

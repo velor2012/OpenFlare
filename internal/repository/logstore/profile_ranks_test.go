@@ -37,8 +37,8 @@ func exerciseIPProfileStats(t *testing.T, st logstore.AccessLogStore) {
 	rows[0].StatusCode = 502
 	rows[0].UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0"
 	rows[1].WAFAction = "observed"
-	rows[1].UserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile"
-	rows[2].UserAgent = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)"
+	rows[1].UserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile Safari/605.1.15"
+	rows[2].UserAgent = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1.15"
 	rows[3].UserAgent = "curl/8.4.0"
 	rows[4].UserAgent = "   "
 	rows[9].LoggedAt = q.Until
@@ -54,41 +54,54 @@ func exerciseIPProfileStats(t *testing.T, st logstore.AccessLogStore) {
 	require.NoError(t, err)
 	require.Len(t, trend, 1)
 	require.EqualValues(t, 9, trend[0].RequestCount)
-	paths, err := st.ProfileRanks(ctx, q, "path", 5)
+	paths, err := st.ProfileRanks(ctx, q, "path", 5, 0)
 	require.NoError(t, err)
 	require.Len(t, paths, 5)
 	require.Equal(t, m.ProfileRank{Value: "/one", Hits: 3, DistinctValues: 6}, paths[0])
-	allPaths, err := st.ProfileRanks(ctx, q, "path", 10)
+	secondPagePaths, err := st.ProfileRanks(ctx, q, "path", 5, 5)
 	require.NoError(t, err)
-	require.Len(t, allPaths, 6)
-	hosts, err := st.ProfileRanks(ctx, q, "host", 5)
+	require.Len(t, secondPagePaths, 1)
+	require.EqualValues(t, 6, secondPagePaths[0].DistinctValues)
+	hosts, err := st.ProfileRanks(ctx, q, "host", 5, 0)
 	require.NoError(t, err)
 	require.Len(t, hosts, 5)
 	require.EqualValues(t, 9, hosts[0].DistinctValues)
-	allHosts, err := st.ProfileRanks(ctx, q, "host", 10)
+	allHosts, err := st.ProfileRanks(ctx, q, "host", 10, 0)
 	require.NoError(t, err)
 	require.Len(t, allHosts, 9)
-	devices, err := st.ProfileDeviceTypes(ctx, q)
+	uas, err := st.ProfileRanks(ctx, q, "user_agent", 10, 0)
+	require.NoError(t, err)
+	require.Len(t, uas, 4)
+	require.EqualValues(t, 4, uas[0].DistinctValues)
+	clients, err := st.ProfileClientBreakdown(ctx, q)
 	require.NoError(t, err)
 	require.Equal(t, []m.ProfileRank{
-		{Value: "Unknown", Hits: 5, DistinctValues: 5},
-		{Value: "Bot", Hits: 1, DistinctValues: 5},
-		{Value: "Desktop", Hits: 1, DistinctValues: 5},
-		{Value: "Mobile", Hits: 1, DistinctValues: 5},
-		{Value: "Tablet", Hits: 1, DistinctValues: 5},
-	}, devices)
+		{Value: "Unknown", Hits: 5, DistinctValues: 4},
+		{Value: "iOS", Hits: 2, DistinctValues: 4},
+		{Value: "Other", Hits: 1, DistinctValues: 4},
+		{Value: "Windows", Hits: 1, DistinctValues: 4},
+	}, clients.OperatingSystems)
+	require.Equal(t, []m.ProfileRank{
+		{Value: "Unknown", Hits: 5, DistinctValues: 4},
+		{Value: "Safari", Hits: 2, DistinctValues: 4},
+		{Value: "CLI", Hits: 1, DistinctValues: 4},
+		{Value: "Chrome", Hits: 1, DistinctValues: 4},
+	}, clients.Browsers)
 	q.WAFAction = "observed"
-	only, err := st.ProfileRanks(ctx, q, "path", 5)
+	only, err := st.ProfileRanks(ctx, q, "path", 5, 0)
 	require.NoError(t, err)
 	require.Equal(t, []m.ProfileRank{{Value: "/one", Hits: 1, DistinctValues: 1}}, only)
-	onlyDevices, err := st.ProfileDeviceTypes(ctx, q)
+	onlyClients, err := st.ProfileClientBreakdown(ctx, q)
 	require.NoError(t, err)
-	require.Equal(t, []m.ProfileRank{{Value: "Mobile", Hits: 1, DistinctValues: 1}}, onlyDevices)
-	_, err = st.ProfileRanks(ctx, q, "user_agent", 5)
+	require.Equal(t, []m.ProfileRank{{Value: "iOS", Hits: 1, DistinctValues: 1}}, onlyClients.OperatingSystems)
+	require.Equal(t, []m.ProfileRank{{Value: "Safari", Hits: 1, DistinctValues: 1}}, onlyClients.Browsers)
+	_, err = st.ProfileRanks(ctx, q, "cookie", 5, 0)
+	require.Error(t, err)
+	_, err = st.ProfileRanks(ctx, q, "path", 5, -1)
 	require.Error(t, err)
 	q.ExactRemoteAddr = false
-	_, err = st.ProfileRanks(ctx, q, "path", 5)
+	_, err = st.ProfileRanks(ctx, q, "path", 5, 0)
 	require.Error(t, err)
-	_, err = st.ProfileDeviceTypes(ctx, q)
+	_, err = st.ProfileClientBreakdown(ctx, q)
 	require.Error(t, err)
 }

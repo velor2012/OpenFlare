@@ -17695,6 +17695,112 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/d/access-logs/ip-profiles/ranks": {
+            "get": {
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "openflare-observability"
+                ],
+                "summary": "分页查询 IP 画像的热门路径、主机或 User-Agent",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "清单中的单个 IP，精确匹配",
+                        "name": "remote_addr",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "path、host 或 user_agent",
+                        "name": "dimension",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "all、observed、blocked，省略时统计全部请求",
+                        "name": "waf_action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 至 720 小时，默认 24",
+                        "name": "hours",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "清单返回的截止时间",
+                        "name": "until",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "偏移量，默认 0",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每批条数，默认 50，最大 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/apps_openflare_observability.profileRankPage"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/d/access-logs/ip-profiles/stats": {
             "get": {
                 "security": [
@@ -17708,7 +17814,7 @@ const docTemplate = `{
                 "tags": [
                     "openflare-observability"
                 ],
-                "summary": "IP 画像的访问趋势与热门主机和路径",
+                "summary": "IP 画像的访问趋势、热门主机/路径与客户端分布",
                 "parameters": [
                     {
                         "type": "string",
@@ -17733,12 +17839,6 @@ const docTemplate = `{
                         "type": "string",
                         "description": "清单返回的截止时间",
                         "name": "until",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "排行条目上限，默认 5，最大 100",
-                        "name": "limit",
                         "in": "query"
                     }
                 ],
@@ -48174,9 +48274,41 @@ const docTemplate = `{
                 }
             }
         },
+        "apps_openflare_observability.profileRankPage": {
+            "type": "object",
+            "properties": {
+                "dimension": {
+                    "type": "string"
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apps_openflare_observability.profileRank"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "apps_openflare_observability.profileStats": {
             "type": "object",
             "properties": {
+                "browsers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apps_openflare_observability.profileRank"
+                    }
+                },
                 "bucket_seconds": {
                     "type": "integer"
                 },
@@ -48186,7 +48318,7 @@ const docTemplate = `{
                 "bytes_out": {
                     "type": "integer"
                 },
-                "device_types": {
+                "operating_systems": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/apps_openflare_observability.profileRank"
@@ -48216,6 +48348,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/apps_openflare_observability.profileRank"
                     }
                 },
+                "top_user_agents": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apps_openflare_observability.profileRank"
+                    }
+                },
                 "trend": {
                     "type": "array",
                     "items": {
@@ -48226,6 +48364,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "unique_paths": {
+                    "type": "integer"
+                },
+                "unique_user_agents": {
                     "type": "integer"
                 },
                 "until": {

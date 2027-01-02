@@ -15,6 +15,8 @@ import type {
   TemporalFilters,
   TemporalPage,
   IPProfilePage,
+  IPProfileRankDimension,
+  IPProfileRankPage,
   IPProfileStats,
   IncidentFilters,
   IncidentPage,
@@ -88,11 +90,25 @@ export class AccessLogService extends OpenFlareBaseService {
       remote_addr: string;
       hours: number;
       until: string;
-      limit?: number;
     },
   ): Promise<IPProfileStats> {
     return this.get<IPProfileStats>(
       '/ip-profiles/stats',
+      buildSearchParams(filters),
+    );
+  }
+  static ipRanks(
+    filters: Pick<IPProfileFilters, 'waf_action'> & {
+      remote_addr: string;
+      hours: number;
+      until: string;
+      dimension: IPProfileRankDimension;
+      offset: number;
+      limit?: number;
+    },
+  ): Promise<IPProfileRankPage> {
+    return this.get<IPProfileRankPage>(
+      '/ip-profiles/ranks',
       buildSearchParams(filters),
     );
   }

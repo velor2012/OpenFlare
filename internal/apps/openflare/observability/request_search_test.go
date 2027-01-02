@@ -63,7 +63,7 @@ func TestRequestSearch(t *testing.T) {
 		require.NoError(t, db.Create(&flowOne).Error)
 		require.NoError(t, db.Create(&flowTwo).Error)
 		row := m.NodeAccessLog{ID: 101, LoggedAt: now, NodeID: "test", Host: "example.test", Path: "/one?PRIVATE", RemoteAddr: "192.0.2.1", RequestID: requestID, HTTPMethod: "POST", StatusCode: 200, DetailState: "collected",
-			UserAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile RAW_UA_MARKER",
+			UserAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile Safari/605.1.15",
 			CacheStatus: "-", CacheReason: "method",
 			WAFAudit:  `{"request":{"message":"PRIVATE"},"raw_units":7,"display_score":33.5,"actual_action":"observe"}`,
 			WAFAction: "observed", DetectionCount: 2, SecurityEvents: []m.RequestSecurityEvent{
@@ -80,6 +80,7 @@ func TestRequestSearch(t *testing.T) {
 		router.GET("/site-posture", SitePostureHandler)
 		router.GET("/ip-profiles", IPProfilesHandler)
 		router.GET("/ip-profiles/stats", IPProfileStatsHandler)
+		router.GET("/ip-profiles/ranks", IPProfileRanksHandler)
 		stats := func(q string, status int) profileStats {
 			t.Helper()
 			rec := httptest.NewRecorder()
@@ -87,8 +88,18 @@ func TestRequestSearch(t *testing.T) {
 			require.Equal(t, status, rec.Code, rec.Body.String())
 			require.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
 			require.NotContains(t, rec.Body.String(), "PRIVATE")
-			require.NotContains(t, rec.Body.String(), "RAW_UA_MARKER")
 			var out response.Response[profileStats]
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+			return out.Data
+		}
+		ranks := func(q string, status int) profileRankPage {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ip-profiles/ranks?"+q, nil))
+			require.Equal(t, status, rec.Code, rec.Body.String())
+			require.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
+			require.NotContains(t, rec.Body.String(), "PRIVATE")
+			var out response.Response[profileRankPage]
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 			return out.Data
 		}
@@ -124,10 +135,18 @@ func TestRequestSearch(t *testing.T) {
 		require.EqualValues(t, 1, report.UniqueHosts)
 		require.Equal(t, []profileRank{{Value: "/one", Requests: 1}}, report.TopPaths)
 		require.Equal(t, []profileRank{{Value: "example.test", Requests: 1}}, report.TopHosts)
-		require.Equal(t, []profileRank{{Value: "Mobile", Requests: 1}}, report.DeviceTypes)
-		require.Equal(t, []profileRank{{Value: "/one", Requests: 1}}, stats("remote_addr=192.0.2.1&limit=20&until="+pg.Until.Format(time.RFC3339Nano), http.StatusOK).TopPaths)
-		for _, badLimit := range []string{"limit=0", "limit=-1", "limit=101", "limit=abc", "limit="} {
-			stats("remote_addr=192.0.2.1&"+badLimit, http.StatusBadRequest)
+		require.EqualValues(t, 1, report.UniqueUserAgents)
+		require.Equal(t, []profileRank{{Value: "iOS", Requests: 1}}, report.OperatingSystems)
+		require.Equal(t, []profileRank{{Value: "Safari", Requests: 1}}, report.Browsers)
+		pathPage := ranks("remote_addr=192.0.2.1&dimension=path&offset=0&limit=50&until="+pg.Until.Format(time.RFC3339Nano), http.StatusOK)
+		require.EqualValues(t, 1, pathPage.Total)
+		require.False(t, pathPage.HasMore)
+		require.Equal(t, []profileRank{{Value: "/one", Requests: 1}}, pathPage.Items)
+		uaPage := ranks("remote_addr=192.0.2.1&dimension=user_agent&offset=0&limit=50&until="+pg.Until.Format(time.RFC3339Nano), http.StatusOK)
+		require.EqualValues(t, 1, uaPage.Total)
+		require.Equal(t, row.UserAgent, uaPage.Items[0].Value)
+		for _, bad := range []string{"dimension=cookie", "dimension=", "dimension=path&offset=-1", "dimension=path&limit=0", "dimension=path&limit=101"} {
+			ranks("remote_addr=192.0.2.1&"+bad, http.StatusBadRequest)
 		}
 		var tally int64
 		for _, sample := range report.Trend {
@@ -300,6 +319,7 @@ func TestRequestSearch(t *testing.T) {
 		posture("", http.StatusNotFound)
 		profiles("", http.StatusNotFound)
 		stats("remote_addr=192.0.2.1", http.StatusNotFound)
+		ranks("remote_addr=192.0.2.1&dimension=path", http.StatusNotFound)
 	})
 }
 

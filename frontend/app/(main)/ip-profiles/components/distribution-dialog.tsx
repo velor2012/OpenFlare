@@ -1,12 +1,14 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import {
   EmptyInline,
   ErrorInline,
   LoadingStateWithBorder,
 } from '@/components/common';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -14,86 +16,184 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTableEnd } from '@/hooks/use-table-end';
 import {
   AccessLogService,
+  type IPProfileRankDimension,
   type IPProfileStats,
 } from '@/lib/services/openflare';
+import { BrowserBarList, OperatingSystemDonut } from './device-chart';
 import type { ProfileScope } from './profile-scope';
 
-const DIALOG_RANK_LIMIT = 100;
+const PAGE_BATCH_SIZE = 50;
 
-type RankRow = { value: string; requests: number };
-
-function ExpandedRankList({
-  values,
+function InfiniteRankPane({
+  open,
+  scope,
+  dimension,
   totalRequests,
-  distinctTotal,
+  emptyMessage,
+  testIdPrefix,
+  onTotalChange,
+  barColorClass = 'bg-primary/75',
+  showShare = true,
 }: {
-  values: RankRow[];
+  open: boolean;
+  scope: ProfileScope;
+  dimension: IPProfileRankDimension;
   totalRequests: number;
-  distinctTotal: number;
+  emptyMessage: string;
+  testIdPrefix: string;
+  onTotalChange?: (total: number) => void;
+  barColorClass?: string;
+  showShare?: boolean;
 }) {
   const t = useTranslations('ipProfiles');
+  const td = useTranslations('requestDesk');
   const fmt = useFormatter();
 
-  if (!values.length) {
-    return <EmptyInline message={t('emptyRank')} />;
+  const filters = {
+    remote_addr: scope.row.remote_addr,
+    hours: scope.hours,
+    until: scope.until,
+    waf_action: scope.action,
+    dimension,
+    limit: PAGE_BATCH_SIZE,
+  };
+
+  const query = useInfiniteQuery({
+    queryKey: ['openflare', 'access-logs', 'ip-profile-ranks', filters],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const page = await AccessLogService.ipRanks({
+        ...filters,
+        offset: pageParam,
+      });
+      onTotalChange?.(page.total);
+      return page;
+    },
+    getNextPageParam: (last) =>
+      last.has_more && last.items.length
+        ? last.offset + last.items.length
+        : undefined,
+    enabled: open,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
+  const rows = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const totalDistinct = query.data?.pages[0]?.total ?? 0;
+  const maxRequests = Math.max(1, ...rows.map((item) => item.requests));
+  const hasMore = Boolean(query.hasNextPage);
+  const { scroll, sentinel } = useTableEnd(
+    hasMore && !query.isFetchingNextPage && !query.isFetchNextPageError,
+    () => void query.fetchNextPage({ cancelRefetch: false }),
+  );
+
+  if (query.isPending) {
+    return (
+      <div className='flex-1 min-h-0'>
+        <LoadingStateWithBorder title={td('loading')} />
+      </div>
+    );
   }
 
-  const maxRequests = Math.max(1, ...values.map((item) => item.requests));
+  if (query.error && !rows.length) {
+    return (
+      <div className='flex-1 min-h-0'>
+        <ErrorInline
+          message={td('loadFailed')}
+          onRetry={() => void query.refetch()}
+        />
+      </div>
+    );
+  }
+
+  if (!rows.length) {
+    return (
+      <div className='flex-1 min-h-0'>
+        <EmptyInline message={emptyMessage} />
+      </div>
+    );
+  }
 
   return (
-    <div className='space-y-3'>
-      <div className='flex items-center justify-between text-xs text-muted-foreground px-1'>
-        <span>
-          {values.length < distinctTotal
-            ? t('showingTop', { shown: values.length, total: distinctTotal })
-            : t('showingAll', { total: distinctTotal })}
-        </span>
-        <span>
-          {t('requestsCount')} / {t('share')}
-        </span>
-      </div>
-      <div className='max-h-[55vh] overflow-y-auto overscroll-contain rounded-lg border divide-y'>
-        {values.map((row, index) => {
-          const share = totalRequests > 0 ? row.requests / totalRequests : 0;
-          const barWidth = (row.requests / maxRequests) * 100;
-          return (
-            <div
-              key={row.value}
-              className='flex items-center gap-3 px-3 py-2 text-xs'
-            >
-              <span className='w-6 shrink-0 tabular-nums text-muted-foreground'>
-                {index + 1}
-              </span>
-              <div className='min-w-0 flex-1 space-y-1'>
-                <div className='font-mono break-all text-foreground'>
-                  {row.value}
-                </div>
-                <div className='h-1 w-full overflow-hidden rounded-full bg-muted/60'>
-                  <div
-                    className='h-full rounded-full bg-primary/70'
-                    style={{ width: `${barWidth}%` }}
-                  />
-                </div>
+    <div
+      ref={scroll}
+      role='region'
+      aria-label={dimension}
+      tabIndex={0}
+      data-testid={`${testIdPrefix}-scroll`}
+      className='h-60 lg:h-auto lg:flex-1 lg:min-h-0 overflow-y-auto overscroll-contain rounded-lg border divide-y'
+    >
+      {rows.map((row, index) => {
+        const share = totalRequests > 0 ? row.requests / totalRequests : 0;
+        return (
+          <div
+            key={`${row.value}-${index}`}
+            className='flex items-start gap-2.5 px-3 py-2 text-xs'
+          >
+            <span className='w-6 shrink-0 tabular-nums text-muted-foreground'>
+              {index + 1}
+            </span>
+            <div className='min-w-0 flex-1 space-y-1'>
+              <div className='font-mono break-all text-foreground'>
+                {row.value}
               </div>
-              <div className='shrink-0 text-right tabular-nums whitespace-nowrap'>
-                <span className='font-medium text-foreground'>
-                  {fmt.number(row.requests)}
-                </span>
+              <div className='h-1 w-full overflow-hidden rounded-full bg-muted/60'>
+                <div
+                  className={`h-full rounded-full ${barColorClass}`}
+                  style={{ width: `${(row.requests / maxRequests) * 100}%` }}
+                />
+              </div>
+            </div>
+            <span className='shrink-0 text-right tabular-nums whitespace-nowrap'>
+              <span className='font-medium text-foreground'>
+                {fmt.number(row.requests)}
+              </span>
+              {showShare && (
                 <span className='text-muted-foreground'>
-                  {' '}
-                  /{' '}
+                  {' / '}
                   {fmt.number(share, {
                     style: 'percent',
                     maximumFractionDigits: 1,
                   })}
                 </span>
-              </div>
-            </div>
-          );
-        })}
+              )}
+            </span>
+          </div>
+        );
+      })}
+      <div
+        ref={sentinel}
+        className='px-3 py-2.5 text-center text-xs text-muted-foreground'
+      >
+        {query.isFetchingNextPage ? (
+          <span role='status'>{td('loading')}</span>
+        ) : query.isFetchNextPageError ? (
+          <ErrorInline
+            message={td('loadFailed')}
+            onRetry={() => void query.fetchNextPage({ cancelRefetch: false })}
+          />
+        ) : hasMore ? (
+          typeof IntersectionObserver === 'undefined' ? (
+            <Button
+              type='button'
+              size='xs'
+              variant='outline'
+              data-testid={`${testIdPrefix}-load-more`}
+              onClick={() => void query.fetchNextPage({ cancelRefetch: false })}
+            >
+              {td('next')}
+            </Button>
+          ) : (
+            t('scrollForMore')
+          )
+        ) : (
+          t('loadedAll', { total: fmt.number(totalDistinct) })
+        )}
       </div>
     </div>
   );
@@ -111,95 +211,146 @@ export function DistributionDialog({
   stats: IPProfileStats;
 }) {
   const t = useTranslations('ipProfiles');
-  const td = useTranslations('requestDesk');
   const fmt = useFormatter();
+  const [accessTab, setAccessTab] = useState<'path' | 'host'>('path');
+  const [uaTotal, setUaTotal] = useState<number>(stats.unique_user_agents);
+  const [pathTotal, setPathTotal] = useState<number>(stats.unique_paths);
+  const [hostTotal, setHostTotal] = useState<number>(stats.unique_hosts);
 
-  const needsMore =
-    stats.unique_paths > stats.top_paths.length ||
-    stats.unique_hosts > stats.top_hosts.length;
-
-  const filters = {
-    remote_addr: scope.row.remote_addr,
-    hours: scope.hours,
-    until: scope.until,
-    waf_action: scope.action,
-    limit: DIALOG_RANK_LIMIT,
-  };
-
-  const expanded = useQuery({
-    queryKey: ['openflare', 'access-logs', 'ip-profile-stats', filters],
-    queryFn: () => AccessLogService.ipStats(filters),
-    enabled: open && needsMore,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-
-  const activeData = needsMore ? expanded.data : stats;
+  const activeAccessTotal = accessTab === 'path' ? pathTotal : hostTotal;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className='sm:max-w-2xl'
+        className='sm:max-w-5xl md:max-w-6xl p-0 gap-0 overflow-hidden'
         data-testid='ip-profile-distribution-dialog'
       >
-        <DialogHeader>
-          <DialogTitle>{t('distribution')}</DialogTitle>
+        <DialogHeader className='border-b px-5 py-4'>
+          <DialogTitle>{t('detailTitle')}</DialogTitle>
           <DialogDescription>
-            <span className='font-mono tabular-nums'>
+            <span className='font-mono tabular-nums text-foreground'>
               {scope.row.remote_addr}
             </span>
-            {' · '}
-            {t('distributionDesc')}
           </DialogDescription>
         </DialogHeader>
-        {needsMore && expanded.isPending ? (
-          <LoadingStateWithBorder title={td('loading')} />
-        ) : needsMore && expanded.error ? (
-          <ErrorInline
-            message={td('loadFailed')}
-            onRetry={() => void expanded.refetch()}
-          />
-        ) : (
-          activeData && (
-            <Tabs defaultValue='paths' className='min-w-0'>
+
+        <div className='grid gap-0 lg:h-[620px] lg:grid-cols-[minmax(340px,44%)_minmax(0,56%)] lg:divide-x'>
+          {/* 左栏：设备信息（OS + 浏览器 + 无限滚动 UA） */}
+          <div className='flex min-h-0 min-w-0 flex-col gap-4 border-b p-5 lg:h-full lg:border-b-0'>
+            <div className='flex shrink-0 items-center justify-between gap-2'>
+              <h3 className='text-sm font-semibold'>{t('deviceSection')}</h3>
+              <span className='text-xs text-muted-foreground'>
+                {t('osTitle')} · {t('browserTitle')} · {t('uaTitle')}
+              </span>
+            </div>
+
+            <div className='shrink-0 rounded-lg border p-3.5 space-y-2.5'>
+              <div className='flex items-center justify-between text-xs'>
+                <span className='font-medium'>{t('osTitle')}</span>
+                <span className='text-muted-foreground tabular-nums'>
+                  {t('distinctCount', {
+                    n: fmt.number(stats.operating_systems.length),
+                  })}
+                </span>
+              </div>
+              <OperatingSystemDonut items={stats.operating_systems} />
+            </div>
+
+            <div className='shrink-0 rounded-lg border p-3.5 space-y-2.5'>
+              <div className='flex items-center justify-between text-xs'>
+                <span className='font-medium'>{t('browserTitle')}</span>
+                <span className='text-muted-foreground tabular-nums'>
+                  {t('distinctCount', {
+                    n: fmt.number(stats.browsers.length),
+                  })}
+                </span>
+              </div>
+              <BrowserBarList
+                items={stats.browsers}
+                total={stats.requests}
+                columns={2}
+              />
+            </div>
+
+            <div className='flex min-h-0 flex-1 flex-col gap-2'>
+              <div className='flex shrink-0 items-center justify-between text-xs'>
+                <span className='font-medium'>{t('uaTitle')}</span>
+                <span className='text-muted-foreground tabular-nums'>
+                  {t('distinctCount', { n: fmt.number(uaTotal) })}
+                </span>
+              </div>
+              <InfiniteRankPane
+                key={`ua-${scope.row.remote_addr}-${scope.until}`}
+                open={open}
+                scope={scope}
+                dimension='user_agent'
+                totalRequests={stats.requests}
+                emptyMessage={t('uaEmpty')}
+                testIdPrefix='ip-profile-ua'
+                onTotalChange={setUaTotal}
+                barColorClass='bg-primary/60'
+                showShare={false}
+              />
+            </div>
+          </div>
+
+          {/* 右栏：访问信息（热门路径 / 热门主机，无限滚动） */}
+          <div className='flex min-h-0 min-w-0 flex-col gap-3 p-5 lg:h-full'>
+            <div className='flex shrink-0 flex-wrap items-center justify-between gap-2'>
+              <h3 className='text-sm font-semibold'>{t('accessSection')}</h3>
+              <span className='text-xs text-muted-foreground tabular-nums'>
+                {t('distinctCount', { n: fmt.number(activeAccessTotal) })}
+              </span>
+            </div>
+
+            <Tabs
+              value={accessTab}
+              onValueChange={(v) => setAccessTab(v as 'path' | 'host')}
+              className='shrink-0'
+            >
               <TabsList variant='line' className='w-full justify-start'>
                 <TabsTrigger
-                  value='paths'
+                  value='path'
                   data-testid='ip-profile-distribution-tab-paths'
                 >
                   {t('topPaths')}
                   <span className='ml-1.5 tabular-nums text-muted-foreground'>
-                    {fmt.number(activeData.unique_paths)}
+                    {fmt.number(pathTotal)}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger
-                  value='hosts'
+                  value='host'
                   data-testid='ip-profile-distribution-tab-hosts'
                 >
                   {t('topHosts')}
                   <span className='ml-1.5 tabular-nums text-muted-foreground'>
-                    {fmt.number(activeData.unique_hosts)}
+                    {fmt.number(hostTotal)}
                   </span>
                 </TabsTrigger>
               </TabsList>
-              <TabsContent value='paths' className='mt-3'>
-                <ExpandedRankList
-                  values={activeData.top_paths}
-                  totalRequests={activeData.requests}
-                  distinctTotal={activeData.unique_paths}
-                />
-              </TabsContent>
-              <TabsContent value='hosts' className='mt-3'>
-                <ExpandedRankList
-                  values={activeData.top_hosts}
-                  totalRequests={activeData.requests}
-                  distinctTotal={activeData.unique_hosts}
-                />
-              </TabsContent>
             </Tabs>
-          )
-        )}
+
+            <div className='flex shrink-0 items-center justify-between px-2 text-xs text-muted-foreground'>
+              <span>
+                {accessTab === 'path' ? t('pathColumn') : t('hostColumn')}
+              </span>
+              <span>
+                {t('requestsCount')} / {t('share')}
+              </span>
+            </div>
+
+            <InfiniteRankPane
+              key={`${accessTab}-${scope.row.remote_addr}-${scope.until}`}
+              open={open}
+              scope={scope}
+              dimension={accessTab}
+              totalRequests={stats.requests}
+              emptyMessage={t('emptyRank')}
+              testIdPrefix={`ip-profile-${accessTab}`}
+              onTotalChange={accessTab === 'path' ? setPathTotal : setHostTotal}
+            />
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -136,11 +136,17 @@ function mount(page: IPProfilePage = data) {
     bytes_out: 1200,
     unique_hosts: 1,
     unique_paths: 1,
+    unique_user_agents: 1,
     top_hosts: [{ value: 'app.example.test', requests: 19 }],
     top_paths: [{ value: '/demo', requests: 19 }],
-    device_types: [
-      { value: 'Desktop', requests: 12 },
-      { value: 'Mobile', requests: 7 },
+    top_user_agents: [{ value: 'Mozilla/5.0 Chrome/131.0', requests: 19 }],
+    operating_systems: [
+      { value: 'Windows', requests: 12 },
+      { value: 'macOS', requests: 7 },
+    ],
+    browsers: [
+      { value: 'Chrome', requests: 12 },
+      { value: 'Safari', requests: 7 },
     ],
     trend: [{ at: data.since, requests: 19, security_hits: 1 }],
     bucket_seconds: 1440,
@@ -571,94 +577,112 @@ it('quickly adds and removes an observed IP from manual IP groups inline without
   );
 });
 
-it('expands top paths and hosts in a dialog and renders the device breakdown', async () => {
+it('renders the simplified OS/browser/UA summary and loads 50-item batches in the merged wide dialog', async () => {
   const user = userEvent.setup();
   const { stats } = mount();
-  const top5Paths = Array.from({ length: 5 }, (_, i) => ({
+  const page1Paths = Array.from({ length: 50 }, (_, i) => ({
     value: `/path-${i + 1}`,
-    requests: 10 - i,
+    requests: 100 - i,
   }));
-  const top6Paths = [...top5Paths, { value: '/path-6', requests: 2 }];
-  const top5Hosts = Array.from({ length: 5 }, (_, i) => ({
-    value: `host-${i + 1}.example.test`,
-    requests: 10 - i,
-  }));
-  const top6Hosts = [
-    ...top5Hosts,
-    { value: 'host-6.example.test', requests: 2 },
-  ];
-  stats
-    .mockResolvedValueOnce({
-      remote_addr: row.remote_addr,
-      since: data.since,
-      until: data.until,
-      requests: 42,
-      server_errors: 0,
-      bytes_in: 300,
-      bytes_out: 1200,
-      unique_hosts: 6,
-      unique_paths: 6,
-      top_hosts: top5Hosts,
-      top_paths: top5Paths,
-      device_types: [
-        { value: 'Desktop', requests: 30 },
-        { value: 'Mobile', requests: 12 },
-      ],
-      trend: [{ at: data.since, requests: 42, security_hits: 0 }],
-      bucket_seconds: 1440,
-    })
-    .mockResolvedValueOnce({
-      remote_addr: row.remote_addr,
-      since: data.since,
-      until: data.until,
-      requests: 42,
-      server_errors: 0,
-      bytes_in: 300,
-      bytes_out: 1200,
-      unique_hosts: 6,
-      unique_paths: 6,
-      top_hosts: top6Hosts,
-      top_paths: top6Paths,
-      device_types: [
-        { value: 'Desktop', requests: 30 },
-        { value: 'Mobile', requests: 12 },
-      ],
-      trend: [{ at: data.since, requests: 42, security_hits: 0 }],
-      bucket_seconds: 1440,
+  const page2Paths = [{ value: '/path-51', requests: 1 }];
+  const ranks = vi
+    .spyOn(AccessLogService, 'ipRanks')
+    .mockImplementation(async (filters) => {
+      if (filters.dimension === 'path' && filters.offset === 0) {
+        return {
+          dimension: 'path',
+          total: 51,
+          offset: 0,
+          limit: 50,
+          has_more: true,
+          items: page1Paths,
+        };
+      }
+      if (filters.dimension === 'path' && filters.offset === 50) {
+        return {
+          dimension: 'path',
+          total: 51,
+          offset: 50,
+          limit: 50,
+          has_more: false,
+          items: page2Paths,
+        };
+      }
+      if (filters.dimension === 'host') {
+        return {
+          dimension: 'host',
+          total: 1,
+          offset: 0,
+          limit: 50,
+          has_more: false,
+          items: [{ value: 'host-detail.example.test', requests: 42 }],
+        };
+      }
+      return {
+        dimension: 'user_agent',
+        total: 1,
+        offset: 0,
+        limit: 50,
+        has_more: false,
+        items: [{ value: 'Mozilla/5.0 DetailAgent/1.0', requests: 42 }],
+      };
     });
+
+  stats.mockResolvedValueOnce({
+    remote_addr: row.remote_addr,
+    since: data.since,
+    until: data.until,
+    requests: 42,
+    server_errors: 0,
+    bytes_in: 300,
+    bytes_out: 1200,
+    unique_hosts: 1,
+    unique_paths: 51,
+    unique_user_agents: 1,
+    top_hosts: [{ value: 'host-detail.example.test', requests: 42 }],
+    top_paths: page1Paths.slice(0, 5),
+    top_user_agents: [{ value: 'Mozilla/5.0 DetailAgent/1.0', requests: 42 }],
+    operating_systems: [
+      { value: 'Windows', requests: 30 },
+      { value: 'macOS', requests: 12 },
+    ],
+    browsers: [
+      { value: 'Chrome', requests: 30 },
+      { value: 'Safari', requests: 12 },
+    ],
+    trend: [{ at: data.since, requests: 42, security_hits: 0 }],
+    bucket_seconds: 1440,
+  });
 
   await user.click(await screen.findByTestId('ip-profile-tab-stats'));
   const deviceSection = await screen.findByTestId('ip-profile-device-analysis');
-  expect(within(deviceSection).getByText(t.deviceTypes.Desktop)).toBeVisible();
-  expect(within(deviceSection).getByText(t.deviceTypes.Mobile)).toBeVisible();
-  expect(within(deviceSection).getByText('71.4%')).toBeVisible();
-  expect(within(deviceSection).getByText('28.6%')).toBeVisible();
+  expect(within(deviceSection).getByText('Windows')).toBeVisible();
+  expect(within(deviceSection).getByText('Chrome')).toBeVisible();
+  expect(
+    within(deviceSection).getByText('Mozilla/5.0 DetailAgent/1.0'),
+  ).toBeVisible();
 
   await user.click(screen.getByTestId('ip-profile-distribution-more'));
   const dialog = await screen.findByTestId('ip-profile-distribution-dialog');
-  expect(await within(dialog).findByText('/path-6')).toBeVisible();
-  expect(stats).toHaveBeenLastCalledWith(
+  expect(await within(dialog).findByText('/path-50')).toBeVisible();
+  expect(
+    await within(dialog).findByText('Mozilla/5.0 DetailAgent/1.0'),
+  ).toBeVisible();
+
+  await user.click(within(dialog).getByTestId('ip-profile-path-load-more'));
+  expect(await within(dialog).findByText('/path-51')).toBeVisible();
+  expect(ranks).toHaveBeenCalledWith(
     expect.objectContaining({
-      remote_addr: row.remote_addr,
-      limit: 100,
+      dimension: 'path',
+      offset: 50,
+      limit: 50,
     }),
   );
 
   await user.click(
     within(dialog).getByTestId('ip-profile-distribution-tab-hosts'),
   );
-  expect(await within(dialog).findByText('host-6.example.test')).toBeVisible();
-});
-
-it('reuses already loaded distribution items without refetching when all items fit in the initial result', async () => {
-  const user = userEvent.setup();
-  const { stats } = mount();
-  await user.click(await screen.findByTestId('ip-profile-tab-stats'));
-  expect(await screen.findByText('app.example.test')).toBeVisible();
-  expect(stats).toHaveBeenCalledTimes(1);
-
-  await user.click(screen.getByTestId('ip-profile-distribution-more'));
-  const dialog = await screen.findByTestId('ip-profile-distribution-dialog');
-  expect(within(dialog).getByText('/demo')).toBeVisible();
-  expect(stats).toHaveBeenCalledTimes(1);
+  expect(
+    await within(dialog).findByText('host-detail.example.test'),
+  ).toBeVisible();
 });

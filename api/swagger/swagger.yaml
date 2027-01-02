@@ -6871,15 +6871,36 @@ definitions:
       value:
         type: string
     type: object
+  apps_openflare_observability.profileRankPage:
+    properties:
+      dimension:
+        type: string
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/apps_openflare_observability.profileRank'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
   apps_openflare_observability.profileStats:
     properties:
+      browsers:
+        items:
+          $ref: '#/definitions/apps_openflare_observability.profileRank'
+        type: array
       bucket_seconds:
         type: integer
       bytes_in:
         type: integer
       bytes_out:
         type: integer
-      device_types:
+      operating_systems:
         items:
           $ref: '#/definitions/apps_openflare_observability.profileRank'
         type: array
@@ -6899,6 +6920,10 @@ definitions:
         items:
           $ref: '#/definitions/apps_openflare_observability.profileRank'
         type: array
+      top_user_agents:
+        items:
+          $ref: '#/definitions/apps_openflare_observability.profileRank'
+        type: array
       trend:
         items:
           $ref: '#/definitions/apps_openflare_observability.requestTrendPoint'
@@ -6906,6 +6931,8 @@ definitions:
       unique_hosts:
         type: integer
       unique_paths:
+        type: integer
+      unique_user_agents:
         type: integer
       until:
         type: string
@@ -26157,6 +26184,72 @@ paths:
       summary: 查询 IP 访问画像、当前分组与评分状态
       tags:
       - openflare-observability
+  /api/v1/d/access-logs/ip-profiles/ranks:
+    get:
+      parameters:
+      - description: 清单中的单个 IP，精确匹配
+        in: query
+        name: remote_addr
+        required: true
+        type: string
+      - description: path、host 或 user_agent
+        in: query
+        name: dimension
+        required: true
+        type: string
+      - description: all、observed、blocked，省略时统计全部请求
+        in: query
+        name: waf_action
+        type: string
+      - description: 1 至 720 小时，默认 24
+        in: query
+        name: hours
+        type: integer
+      - description: 清单返回的截止时间
+        in: query
+        name: until
+        type: string
+      - description: 偏移量，默认 0
+        in: query
+        name: offset
+        type: integer
+      - description: 每批条数，默认 50，最大 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+            - properties:
+                data:
+                  $ref: '#/definitions/apps_openflare_observability.profileRankPage'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
+      security:
+      - SessionCookie: []
+      summary: 分页查询 IP 画像的热门路径、主机或 User-Agent
+      tags:
+      - openflare-observability
   /api/v1/d/access-logs/ip-profiles/stats:
     get:
       parameters:
@@ -26177,10 +26270,6 @@ paths:
         in: query
         name: until
         type: string
-      - description: 排行条目上限，默认 5，最大 100
-        in: query
-        name: limit
-        type: integer
       produces:
       - application/json
       responses:
@@ -26211,7 +26300,7 @@ paths:
             $ref: '#/definitions/github_com_Rain-kl_OpenFlare_internal_shared_response.Any'
       security:
       - SessionCookie: []
-      summary: IP 画像的访问趋势与热门主机和路径
+      summary: IP 画像的访问趋势、热门主机/路径与客户端分布
       tags:
       - openflare-observability
   /api/v1/d/access-logs/ip-summary:
