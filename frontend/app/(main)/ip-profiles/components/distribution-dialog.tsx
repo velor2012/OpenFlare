@@ -126,7 +126,7 @@ function InfiniteRankPane({
       aria-label={dimension}
       tabIndex={0}
       data-testid={`${testIdPrefix}-scroll`}
-      className='h-60 lg:h-auto lg:flex-1 lg:min-h-0 overflow-y-auto overscroll-contain rounded-lg border divide-y'
+      className='h-60 lg:h-auto lg:flex-1 lg:min-h-0 overflow-y-auto overscroll-contain hide-scrollbar rounded-lg border divide-y'
     >
       {rows.map((row, index) => {
         const share = totalRequests > 0 ? row.requests / totalRequests : 0;
